@@ -1,0 +1,417 @@
+pub mod cache;
+
+use anyhow::Result;
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::PathBuf;
+
+use crate::models::{Playlist, Track};
+
+const MAX_HISTORY: usize = 200;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HistoryEntry {
+    pub track: Track,
+    pub played_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+pub struct LocalLibrary {
+    #[serde(default)]
+    pub history: Vec<HistoryEntry>,
+    #[serde(default)]
+    pub local_likes: Vec<Track>,
+    #[serde(default)]
+    pub local_playlists: Vec<Playlist>,
+}
+
+pub struct StorageManager {
+    library_path: PathBuf,
+    pub library: LocalLibrary,
+}
+
+impl StorageManager {
+    pub fn load(data_dir: &std::path::Path) -> Self {
+        let library_path = data_dir.join("library.json");
+        let library = if library_path.exists() {
+            fs::read_to_string(&library_path)
+                .ok()
+                .and_then(|s| serde_json::from_str(&s).ok())
+                .unwrap_or_default()
+        } else {
+            LocalLibrary::default()
+        };
+        Self {
+            library_path,
+            library,
+        }
+    }
+
+    pub fn save(&self) -> Result<()> {
+        let json = serde_json::to_string(&self.library)?;
+        let tmp = self.library_path.with_extension("json.tmp");
+        fs::write(&tmp, json)?;
+        fs::rename(&tmp, &self.library_path)?;
+        Ok(())
+    }
+
+    pub fn record_play(&mut self, track: &Track) {
+        self.library.history.retain(|e| e.track.id != track.id);
+        self.library.history.insert(
+            0,
+            HistoryEntry {
+                track: track.clone(),
+                played_at: Utc::now(),
+            },
+        );
+        if self.library.history.len() > MAX_HISTORY {
+            self.library.history.truncate(MAX_HISTORY);
+        }
+        let _ = self.save();
+    }
+
+    pub fn toggle_local_like(&mut self, track: &Track) -> bool {
+        if let Some(pos) = self.library.local_likes.iter().position(|t| t.id == track.id) {
+            self.library.local_likes.remove(pos);
+            let _ = self.save();
+            false
+        } else {
+            self.library.local_likes.insert(0, track.clone());
+            let _ = self.save();
+            true
+        }
+    }
+
+    #[allow(dead_code)]
+    pub fn is_locally_liked(&self, track_id: u64) -> bool {
+        self.library.local_likes.iter().any(|t| t.id == track_id)
+    }
+
+    pub fn create_local_playlist(&mut self, title: String) -> Playlist {
+        let id = format!("local-{}", Utc::now().timestamp_millis());
+        let pl = Playlist {
+            id,
+            title,
+            author: "Local".to_string(),
+            track_count: 0,
+            artwork_url: None,
+            permalink_url: None,
+            is_local: true,
+            tracks: Vec::new(),
+        };
+        self.library.local_playlists.push(pl.clone());
+        let _ = self.save();
+        pl
+    }
+
+    pub fn add_track_to_local_playlist(&mut self, playlist_idx: usize, track: &Track) -> bool {
+        if let Some(pl) = self.library.local_playlists.get_mut(playlist_idx) {
+            if !pl.tracks.iter().any(|t| t.id == track.id) {
+                pl.tracks.push(track.clone());
+                pl.track_count = pl.tracks.len();
+                let _ = self.save();
+                return true;
+            }
+        }
+        false
+    }
+
+    pub fn delete_local_playlist(&mut self, playlist_idx: usize) {
+        if playlist_idx < self.library.local_playlists.len() {
+            self.library.local_playlists.remove(playlist_idx);
+            let _ = self.save();
+        }
+    }
+}
+
+/// Sanitizes a filename or folder name for Windows/macOS/Linux.
+pub fn sanitize_filename(name: &str) -> String {
+    let cleaned: String = name
+        .chars()
+        .map(|c| match c {
+            '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' => '_',
+            c if c.is_control() => ' ',
+            other => other,
+        })
+        .collect();
+    let trimmed = cleaned.trim().trim_end_matches('.');
+    if trimmed.is_empty() {
+        "track".to_string()
+    } else {
+        trimmed.chars().take(120).collect()
+    }
+}
+
+/// Returns `%USERPROFILE%\Music\cloudplay` (creating it if needed).
+pub fn default_music_dir() -> PathBuf {
+    let base_dir = directories::UserDirs::new()
+        .and_then(|u| u.audio_dir().map(|p| p.to_path_buf()))
+        .or_else(|| directories::UserDirs::new().map(|u| u.home_dir().join("Music")))
+        .unwrap_or_else(|| PathBuf::from("."));
+    let out_dir = base_dir.join("cloudplay");
+    let _ = fs::create_dir_all(&out_dir);
+    out_dir
+}
+
+/// Canonical lookup key for matching a Track against files already downloaded on PC.
+pub fn track_download_key(artist: &str, title: &str) -> String {
+    sanitize_filename(&format!("{} - {}", artist, title)).to_lowercase()
+}
+
+fn collect_audio_files(dir: &std::path::Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_audio_files(&path, out);
+        } else if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+            let ext_l = ext.to_ascii_lowercase();
+            if matches!(ext_l.as_str(), "m4a" | "mp3" | "ogg") {
+                if let Ok(meta) = entry.metadata() {
+                    if meta.len() > 1024 {
+                        out.push(path);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Checks if a track is already downloaded anywhere inside `%USERPROFILE%\Music\cloudplay`.
+pub fn find_downloaded_track(artist: &str, title: &str) -> Option<PathBuf> {
+    let target_key = track_download_key(artist, title);
+    let root = default_music_dir();
+    let mut files = Vec::new();
+    collect_audio_files(&root, &mut files);
+    files.into_iter().find(|p| {
+        p.file_stem()
+            .and_then(|s| s.to_str())
+            .is_some_and(|stem| stem.to_lowercase() == target_key)
+    })
+}
+
+/// Returns lowercase file stems of all tracks currently saved in `Music\cloudplay`.
+pub fn downloaded_track_keys() -> Vec<String> {
+    let root = default_music_dir();
+    let mut files = Vec::new();
+    collect_audio_files(&root, &mut files);
+    let mut keys: Vec<String> = files
+        .into_iter()
+        .filter_map(|p| p.file_stem().and_then(|s| s.to_str()).map(|s| s.to_lowercase()))
+        .collect();
+    keys.sort();
+    keys.dedup();
+    keys
+}
+
+/// Quickly probes audio duration in ms using symphonia metadata (no decoding).
+fn probe_file_duration_ms(path: &std::path::Path) -> u64 {
+    let Ok(file) = fs::File::open(path) else {
+        return 0;
+    };
+    let mss = symphonia::core::io::MediaSourceStream::new(Box::new(file), Default::default());
+    let mut hint = symphonia::core::probe::Hint::new();
+    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+        hint.with_extension(ext);
+    }
+    let Ok(probed) = symphonia::default::get_probe().format(
+        &hint,
+        mss,
+        &Default::default(),
+        &Default::default(),
+    ) else {
+        return 0;
+    };
+    let Some(track) = probed
+        .format
+        .tracks()
+        .iter()
+        .find(|t| t.codec_params.codec != symphonia::core::codecs::CODEC_TYPE_NULL)
+    else {
+        return 0;
+    };
+    if let (Some(n_frames), Some(sr)) = (track.codec_params.n_frames, track.codec_params.sample_rate)
+    {
+        if sr > 0 {
+            return (n_frames * 1000) / (sr as u64);
+        }
+    }
+    0
+}
+
+fn stable_path_id(path: &str) -> u64 {
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for b in path.as_bytes() {
+        hash ^= *b as u64;
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    // Keep high bit set so local IDs never collide with SoundCloud numeric IDs
+    hash | (1u64 << 62)
+}
+
+/// Scans `%USERPROFILE%\Music\cloudplay` (including playlist subfolders) and returns playable Tracks.
+pub fn scan_downloaded_tracks() -> Vec<Track> {
+    let root = default_music_dir();
+    let mut files = Vec::new();
+    collect_audio_files(&root, &mut files);
+    // Sort newest first
+    files.sort_by(|a, b| {
+        let ma = fs::metadata(a).and_then(|m| m.modified()).ok();
+        let mb = fs::metadata(b).and_then(|m| m.modified()).ok();
+        mb.cmp(&ma)
+    });
+
+    files
+        .into_iter()
+        .map(|path| {
+            let stem = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("Unknown")
+                .to_string();
+            let (artist, title) = if let Some((a, t)) = stem.split_once(" - ") {
+                (a.trim().to_string(), t.trim().to_string())
+            } else {
+                ("Local PC".to_string(), stem)
+            };
+            let folder_label = path
+                .parent()
+                .filter(|p| *p != root.as_path())
+                .and_then(|p| p.file_name())
+                .and_then(|n| n.to_str())
+                .map(|s| s.to_string());
+            let display_artist = match folder_label {
+                Some(f) => format!("{} • 📁 {}", artist, f),
+                None => artist,
+            };
+            let dur = probe_file_duration_ms(&path);
+            let path_str = path.display().to_string();
+            Track {
+                id: stable_path_id(&path_str),
+                title,
+                artist: display_artist,
+                artist_id: 0,
+                duration_ms: dur,
+                full_duration_ms: dur,
+                artwork_url: None,
+                waveform_url: None,
+                permalink_url: String::new(),
+                is_go_plus: false,
+                playback_count: 0,
+                likes_count: 0,
+                track_authorization: None,
+                transcodings: Vec::new(),
+                local_path: Some(path_str),
+            }
+        })
+        .collect()
+}
+
+pub enum ExportOutcome {
+    Downloaded(PathBuf),
+    Skipped(PathBuf),
+}
+
+impl ExportOutcome {
+    pub fn path(&self) -> &PathBuf {
+        match self {
+            ExportOutcome::Downloaded(p) | ExportOutcome::Skipped(p) => p,
+        }
+    }
+}
+
+/// Exports a single track to `out_dir`.
+/// Skips if already downloaded, copies instantly from disk cache if cached, otherwise downloads via 12 KB Range chunks.
+pub async fn export_track_to_dir(
+    track: Track,
+    client: crate::soundcloud::SoundCloudClient,
+    cache: crate::storage::cache::AudioCache,
+    out_dir: &std::path::Path,
+) -> Result<ExportOutcome> {
+    fs::create_dir_all(out_dir)?;
+    let safe_name = sanitize_filename(&format!("{} - {}", track.artist, track.title));
+
+    // 1. Skip if already downloaded to this folder
+    for ext in ["m4a", "mp3", "ogg"] {
+        let existing = out_dir.join(format!("{}.{}", safe_name, ext));
+        if let Ok(meta) = fs::metadata(&existing) {
+            if meta.len() > 1024 {
+                return Ok(ExportOutcome::Skipped(existing));
+            }
+        }
+    }
+
+    // 2. Fast path: already in disk cache
+    if let Some(cached) = cache.get(track.id) {
+        let ext = cached
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("m4a");
+        let dest = out_dir.join(format!("{}.{}", safe_name, ext));
+        fs::copy(&cached, &dest)?;
+        return Ok(ExportOutcome::Downloaded(dest));
+    }
+
+    // 3. Resolve and download via 12 KB parallel Range chunks
+    let full = if track.best_transcoding().is_some() && track.track_authorization.is_some() {
+        track
+    } else {
+        client.get_track(track.id).await?
+    };
+    let tr = full
+        .best_transcoding()
+        .ok_or_else(|| anyhow::anyhow!("No downloadable stream for this track"))?;
+    let is_hls = tr.protocol == "hls";
+    let ext = if tr.mime_type.contains("mp4") {
+        "m4a"
+    } else if tr.mime_type.contains("ogg") {
+        "ogg"
+    } else {
+        "mp3"
+    };
+
+    let stream_url = client
+        .resolve_stream_url(&tr.url, full.track_authorization.as_deref())
+        .await?;
+    let urls = if is_hls {
+        crate::audio::decoder::fetch_hls_playlist(&client.http, &stream_url)
+            .await?
+            .urls_from(0)
+    } else {
+        vec![stream_url]
+    };
+
+    let dest = out_dir.join(format!("{}.{}", safe_name, ext));
+    let part = out_dir.join(format!("{}.{}.part", safe_name, ext));
+    let shared = crate::audio::decoder::StreamShared::new();
+    crate::audio::decoder::download_urls_to_file(
+        client.http.clone(),
+        urls,
+        part.clone(),
+        Some(dest.clone()),
+        shared.clone(),
+    )
+    .await;
+    let _ = fs::remove_file(&part);
+
+    if let Some(err) = shared.progress.lock().unwrap().error.clone() {
+        let _ = fs::remove_file(&dest);
+        return Err(anyhow::anyhow!(err));
+    }
+
+    Ok(ExportOutcome::Downloaded(dest))
+}
+
+/// Exports a track to the user's Music/cloudplay folder (copies instantly from cache if available).
+pub async fn export_track_to_music(
+    track: Track,
+    client: crate::soundcloud::SoundCloudClient,
+    cache: crate::storage::cache::AudioCache,
+) -> Result<PathBuf> {
+    let out_dir = default_music_dir();
+    let res = export_track_to_dir(track, client, cache, &out_dir).await?;
+    Ok(res.path().clone())
+}

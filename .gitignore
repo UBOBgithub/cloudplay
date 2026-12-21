@@ -1,0 +1,8 @@
+/target/
+/gen/
+*.exe
+*.part
+*.tmp
+*.log
+.DS_Store
+Thumbs.db
