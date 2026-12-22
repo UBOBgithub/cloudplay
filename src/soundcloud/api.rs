@@ -16,6 +16,8 @@ pub enum ResolvedUrl {
 struct CollectionResponse<T> {
     #[serde(default = "Vec::new")]
     collection: Vec<T>,
+    #[serde(default)]
+    next_href: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -485,40 +487,101 @@ impl SoundCloudClient {
         Ok(artist)
     }
 
-    pub async fn fetch_my_likes(&self, limit: usize) -> Result<Vec<Track>> {
+    /// Fetches all liked tracks of the authenticated user via `next_href` pagination.
+    /// Pass `max_total = 0` for unlimited (up to 50 pages / 10,000 tracks).
+    pub async fn fetch_my_likes(&self, max_total: usize) -> Result<Vec<Track>> {
         let me = match self.me.read().await.clone() {
             Some(m) => m,
             None => self.fetch_me().await?,
         };
         let cid = self.get_client_id().await?;
-        let url = format!("{}/users/{}/track_likes", API_V2_BASE, me.id);
-        let req = self
-            .http
-            .get(&url)
-            .query(&[("client_id", &cid), ("limit", &limit.to_string())]);
-        let resp = self.apply_auth(req).await.send().await?;
-        let data: CollectionResponse<RawLikeItem> = resp.error_for_status()?.json().await?;
-        Ok(data
-            .collection
-            .into_iter()
-            .filter_map(|item| item.track.and_then(convert_track))
-            .collect())
+        let page_limit = if max_total > 0 {
+            max_total.min(200)
+        } else {
+            200
+        };
+        let mut next_url: Option<String> = Some(format!(
+            "{}/users/{}/track_likes?client_id={}&limit={}&linked_partitioning=1",
+            API_V2_BASE, me.id, cid, page_limit
+        ));
+        let mut all_tracks: Vec<Track> = Vec::new();
+        let mut seen_ids = std::collections::HashSet::new();
+
+        for _page in 0..50 {
+            let Some(mut url) = next_url.take() else {
+                break;
+            };
+            if !url.contains("client_id=") {
+                let sep = if url.contains('?') { '&' } else { '?' };
+                url.push_str(&format!("{}client_id={}", sep, cid));
+            }
+            let req = self.http.get(&url);
+            let resp = self.apply_auth(req).await.send().await?;
+            let data: CollectionResponse<RawLikeItem> = resp.error_for_status()?.json().await?;
+            if data.collection.is_empty() {
+                break;
+            }
+            for item in data.collection {
+                if let Some(tr) = item.track.and_then(convert_track) {
+                    if seen_ids.insert(tr.id) {
+                        all_tracks.push(tr);
+                        if max_total > 0 && all_tracks.len() >= max_total {
+                            return Ok(all_tracks);
+                        }
+                    }
+                }
+            }
+            next_url = data.next_href.filter(|s| !s.trim().is_empty());
+        }
+        Ok(all_tracks)
     }
 
-    pub async fn fetch_my_playlists(&self, limit: usize) -> Result<Vec<Playlist>> {
+    /// Fetches all playlists of the authenticated user via `next_href` pagination.
+    /// Pass `max_total = 0` for unlimited (up to 25 pages).
+    pub async fn fetch_my_playlists(&self, max_total: usize) -> Result<Vec<Playlist>> {
         let me = match self.me.read().await.clone() {
             Some(m) => m,
             None => self.fetch_me().await?,
         };
         let cid = self.get_client_id().await?;
-        let url = format!("{}/users/{}/playlists_without_albums", API_V2_BASE, me.id);
-        let req = self
-            .http
-            .get(&url)
-            .query(&[("client_id", &cid), ("limit", &limit.to_string())]);
-        let resp = self.apply_auth(req).await.send().await?;
-        let data: CollectionResponse<RawPlaylist> = resp.error_for_status()?.json().await?;
-        Ok(data.collection.into_iter().map(convert_playlist).collect())
+        let page_limit = if max_total > 0 {
+            max_total.min(200)
+        } else {
+            200
+        };
+        let mut next_url: Option<String> = Some(format!(
+            "{}/users/{}/playlists_without_albums?client_id={}&limit={}&linked_partitioning=1",
+            API_V2_BASE, me.id, cid, page_limit
+        ));
+        let mut all_playlists: Vec<Playlist> = Vec::new();
+        let mut seen_ids = std::collections::HashSet::new();
+
+        for _page in 0..25 {
+            let Some(mut url) = next_url.take() else {
+                break;
+            };
+            if !url.contains("client_id=") {
+                let sep = if url.contains('?') { '&' } else { '?' };
+                url.push_str(&format!("{}client_id={}", sep, cid));
+            }
+            let req = self.http.get(&url);
+            let resp = self.apply_auth(req).await.send().await?;
+            let data: CollectionResponse<RawPlaylist> = resp.error_for_status()?.json().await?;
+            if data.collection.is_empty() {
+                break;
+            }
+            for raw in data.collection {
+                let pl = convert_playlist(raw);
+                if seen_ids.insert(pl.id.clone()) {
+                    all_playlists.push(pl);
+                    if max_total > 0 && all_playlists.len() >= max_total {
+                        return Ok(all_playlists);
+                    }
+                }
+            }
+            next_url = data.next_href.filter(|s| !s.trim().is_empty());
+        }
+        Ok(all_playlists)
     }
 
     pub async fn like_track(&self, track_id: u64) -> Result<()> {

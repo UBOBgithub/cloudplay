@@ -488,7 +488,46 @@ function renderPlayer() {
   document.getElementById("btn-mute").textContent = vol === 0 ? "🔇" : (vol < 45 ? "🔉" : "🔊");
 
   drawVisualizer();
+  syncAndroidMediaNotification();
 }
+
+let lastAndroidMediaSig = "";
+function syncAndroidMediaNotification() {
+  if (!window.AndroidMedia || !appState) return;
+  const tr = appState.current_track;
+  const isPlaying = appState.status === "Playing";
+  if (!tr) {
+    if (lastAndroidMediaSig !== "stopped") {
+      lastAndroidMediaSig = "stopped";
+      try { window.AndroidMedia.stopPlayback(); } catch (_) {}
+    }
+    return;
+  }
+  const artUrl = tr.artwork_url ? tr.artwork_url.replace("-large.", "-t500x500.") : "";
+  const sig = `${tr.id}|${isPlaying}|${tr.title}|${tr.artist}`;
+  if (sig === lastAndroidMediaSig) return;
+  lastAndroidMediaSig = sig;
+  try {
+    window.AndroidMedia.updatePlayback(
+      tr.title || "cloudplay",
+      tr.artist || "SoundCloud",
+      artUrl,
+      isPlaying,
+      Number(tr.duration_ms || 0),
+      Number(currentPosMs || 0)
+    );
+  } catch (_) {}
+}
+
+window.__androidMediaAction = (action) => {
+  if (action === "toggle") invoke("toggle_play_pause");
+  else if (action === "play") {
+    if (appState?.status !== "Playing") invoke("toggle_play_pause");
+  } else if (action === "pause") {
+    if (appState?.status === "Playing") invoke("toggle_play_pause");
+  } else if (action === "next") invoke("next_track");
+  else if (action === "prev") invoke("prev_track");
+};
 
 function renderTrackCards(tracks, container) {
   if (!tracks || tracks.length === 0) {
@@ -1465,6 +1504,26 @@ function initEvents() {
 
   document.getElementById("btn-mini").onclick = () => invoke("toggle_mini_player");
   document.getElementById("btn-tray").onclick = () => invoke("hide_to_tray");
+
+  // Mobile fullscreen Now Playing toggle
+  const playerLeft = document.querySelector("#player-bar .player-left");
+  if (playerLeft) {
+    playerLeft.addEventListener("click", (e) => {
+      if (window.innerWidth > 768) return;
+      if (e.target.closest("button")) return;
+      if (!document.body.classList.contains("mobile-player-open")) {
+        document.body.classList.add("mobile-player-open");
+        setTimeout(resizeCanvas, 50);
+      }
+    });
+  }
+  const btnMobileCollapse = document.getElementById("btn-mobile-collapse");
+  if (btnMobileCollapse) {
+    btnMobileCollapse.onclick = () => {
+      document.body.classList.remove("mobile-player-open");
+      setTimeout(resizeCanvas, 50);
+    };
+  }
 
   const volSlider = document.getElementById("vol-slider");
   volSlider.oninput = () => invoke("set_volume", { volume: Number(volSlider.value) / 100 });

@@ -1,7 +1,7 @@
 ; cloudplay Windows Installer Script (Inno Setup 6)
 
 #define MyAppName "cloudplay"
-#define MyAppVersion "0.2.0"
+#define MyAppVersion "0.2.1"
 #define MyAppPublisher "cloudplay Open Source"
 #define MyAppExeName "cloudplay.exe"
 #define MyAppDesc "Open-source ad-free SoundCloud desktop player"

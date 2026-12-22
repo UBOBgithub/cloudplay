@@ -42,35 +42,91 @@ impl AudioOutput {
                 let device = host
                     .default_output_device()
                     .ok_or_else(|| anyhow!("No audio output device found"))?;
-                let supported = device.default_output_config()?;
-                let sample_rate = supported.sample_rate().0;
-                let channels = supported.channels();
-                let sample_format = supported.sample_format();
-                let config: StreamConfig = supported.into();
 
-                // 4 seconds of PCM ring buffer (~1.5 MB at 48kHz stereo) prevents network/CPU dropouts
-                let capacity = (sample_rate as usize) * (channels as usize) * 4;
-                let rb = HeapRb::<f32>::new(capacity);
-                let (prod, cons) = rb.split();
+                #[cfg(not(target_os = "android"))]
+                let (stream, sample_rate, channels, prod) = {
+                    let supported = device.default_output_config()?;
+                    let sample_rate = supported.sample_rate().0;
+                    let channels = supported.channels();
+                    let sample_format = supported.sample_format();
+                    let config: StreamConfig = supported.into();
 
-                let err_fn = |err| {
-                    let _ = err;
+                    // 4 seconds of PCM ring buffer (~1.5 MB at 48kHz stereo) prevents network/CPU dropouts
+                    let capacity = (sample_rate as usize) * (channels as usize) * 4;
+                    let rb = HeapRb::<f32>::new(capacity);
+                    let (prod, cons) = rb.split();
+
+                    let err_fn = |err| {
+                        let _ = err;
+                    };
+                    let audio_dsp = AudioDsp::new(sample_rate, channels, dsp_c);
+
+                    let stream = match sample_format {
+                        SampleFormat::F32 => build_stream_f32(
+                            &device, &config, cons, vol_c, pause_c, played_c, clear_c, audio_dsp, err_fn,
+                        )?,
+                        SampleFormat::I16 => build_stream_i16(
+                            &device, &config, cons, vol_c, pause_c, played_c, clear_c, audio_dsp, err_fn,
+                        )?,
+                        SampleFormat::U16 => build_stream_u16(
+                            &device, &config, cons, vol_c, pause_c, played_c, clear_c, audio_dsp, err_fn,
+                        )?,
+                        other => return Err(anyhow!("Unsupported audio sample format: {:?}", other)),
+                    };
+                    stream.play()?;
+                    (stream, sample_rate, channels, prod)
                 };
-                let audio_dsp = AudioDsp::new(sample_rate, channels, dsp_c);
 
-                let stream = match sample_format {
-                    SampleFormat::F32 => build_stream_f32(
-                        &device, &config, cons, vol_c, pause_c, played_c, clear_c, audio_dsp, err_fn,
-                    )?,
-                    SampleFormat::I16 => build_stream_i16(
-                        &device, &config, cons, vol_c, pause_c, played_c, clear_c, audio_dsp, err_fn,
-                    )?,
-                    SampleFormat::U16 => build_stream_u16(
-                        &device, &config, cons, vol_c, pause_c, played_c, clear_c, audio_dsp, err_fn,
-                    )?,
-                    other => return Err(anyhow!("Unsupported audio sample format: {:?}", other)),
+                // On Android, cpal::Device::default_output_config() calls ndk_context::android_context()
+                // which panics under Tauri. Try explicit Oboe configs in order of compatibility.
+                #[cfg(target_os = "android")]
+                let (stream, sample_rate, channels, prod) = {
+                    let attempts = [
+                        (48_000u32, SampleFormat::F32),
+                        (48_000u32, SampleFormat::I16),
+                        (44_100u32, SampleFormat::I16),
+                        (44_100u32, SampleFormat::F32),
+                    ];
+                    let mut last_err = anyhow!("No supported Android audio config");
+                    let mut opened = None;
+                    for (sr, fmt) in attempts {
+                        let ch = 2u16;
+                        let config = StreamConfig {
+                            channels: ch,
+                            sample_rate: cpal::SampleRate(sr),
+                            buffer_size: cpal::BufferSize::Default,
+                        };
+                        let capacity = (sr as usize) * (ch as usize) * 4;
+                        let rb = HeapRb::<f32>::new(capacity);
+                        let (prod, cons) = rb.split();
+                        let audio_dsp = AudioDsp::new(sr, ch, dsp_c.clone());
+                        let err_fn = |err| {
+                            let _ = err;
+                        };
+                        let res = match fmt {
+                            SampleFormat::F32 => build_stream_f32(
+                                &device, &config, cons, vol_c.clone(), pause_c.clone(),
+                                played_c.clone(), clear_c.clone(), audio_dsp, err_fn,
+                            ),
+                            SampleFormat::I16 => build_stream_i16(
+                                &device, &config, cons, vol_c.clone(), pause_c.clone(),
+                                played_c.clone(), clear_c.clone(), audio_dsp, err_fn,
+                            ),
+                            _ => Err(anyhow!("Unsupported")),
+                        };
+                        match res {
+                            Ok(s) => match s.play() {
+                                Ok(()) => {
+                                    opened = Some((s, sr, ch, prod));
+                                    break;
+                                }
+                                Err(e) => last_err = anyhow!("Oboe play failed: {}", e),
+                            },
+                            Err(e) => last_err = e,
+                        }
+                    }
+                    opened.ok_or(last_err)?
                 };
-                stream.play()?;
                 Ok((stream, sample_rate, channels, prod))
             })();
 

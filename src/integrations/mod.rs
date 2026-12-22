@@ -1,11 +1,14 @@
+#[cfg(not(target_os = "android"))]
 use discord_rich_presence::{activity, DiscordIpc, DiscordIpcClient};
+#[cfg(not(target_os = "android"))]
 use souvlaki::{MediaControlEvent, MediaControls, MediaMetadata, MediaPlayback, PlatformConfig};
+#[cfg(not(target_os = "android"))]
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::mpsc;
 
 use crate::models::{PlaybackStatus, Track};
 
-/// Public Discord Rich Presence client ID for cloudplay / SoundCloud status.
+#[cfg(not(target_os = "android"))]
 const DISCORD_APP_ID: &str = "1289654321098765432";
 
 #[derive(Debug, Clone)]
@@ -18,12 +21,14 @@ pub enum MediaCommand {
     Stop,
 }
 
+#[cfg(not(target_os = "android"))]
 pub struct Integrations {
     controls: Option<MediaControls>,
     discord: Option<DiscordIpcClient>,
     discord_enabled: bool,
 }
 
+#[cfg(not(target_os = "android"))]
 impl Integrations {
     pub fn new(
         enable_media_keys: bool,
@@ -148,6 +153,7 @@ impl Integrations {
     }
 }
 
+#[cfg(not(target_os = "android"))]
 fn init_media_controls(
     hwnd_raw: Option<*mut std::ffi::c_void>,
     tx: mpsc::UnboundedSender<MediaCommand>,
@@ -191,8 +197,34 @@ fn init_media_controls(
     Some(controls)
 }
 
+#[cfg(not(target_os = "android"))]
 fn init_discord() -> Option<DiscordIpcClient> {
     let mut client = DiscordIpcClient::new(DISCORD_APP_ID).ok()?;
     client.connect().ok()?;
     Some(client)
+}
+
+#[cfg(target_os = "android")]
+pub struct Integrations;
+
+#[cfg(target_os = "android")]
+impl Integrations {
+    pub fn new(
+        _enable_media_keys: bool,
+        _enable_discord: bool,
+        _hwnd_raw: Option<*mut std::ffi::c_void>,
+        _tx: mpsc::UnboundedSender<MediaCommand>,
+    ) -> Self {
+        Self
+    }
+
+    pub fn set_discord_enabled(&mut self, _enabled: bool) {}
+
+    pub fn update_now_playing(
+        &mut self,
+        _track: Option<&Track>,
+        _status: PlaybackStatus,
+        _pos_ms: u64,
+    ) {
+    }
 }

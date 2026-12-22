@@ -143,12 +143,28 @@ pub fn sanitize_filename(name: &str) -> String {
     }
 }
 
-/// Returns `%USERPROFILE%\Music\cloudplay` (creating it if needed).
+static MUSIC_DIR_OVERRIDE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Sets a platform-specific download directory (used on Android via Tauri PathResolver).
+#[allow(dead_code)]
+pub fn set_music_dir_override(dir: PathBuf) {
+    let _ = fs::create_dir_all(&dir);
+    let _ = MUSIC_DIR_OVERRIDE.set(dir);
+}
+
+/// Returns `%USERPROFILE%\Music\cloudplay` on desktop, or app-private Music dir on Android.
 pub fn default_music_dir() -> PathBuf {
+    if let Some(overridden) = MUSIC_DIR_OVERRIDE.get() {
+        let _ = fs::create_dir_all(overridden);
+        return overridden.clone();
+    }
+    #[cfg(not(target_os = "android"))]
     let base_dir = directories::UserDirs::new()
         .and_then(|u| u.audio_dir().map(|p| p.to_path_buf()))
         .or_else(|| directories::UserDirs::new().map(|u| u.home_dir().join("Music")))
         .unwrap_or_else(|| PathBuf::from("."));
+    #[cfg(target_os = "android")]
+    let base_dir = PathBuf::from(".");
     let out_dir = base_dir.join("cloudplay");
     let _ = fs::create_dir_all(&out_dir);
     out_dir
@@ -207,8 +223,10 @@ pub fn downloaded_track_keys() -> Vec<String> {
     keys
 }
 
-/// Quickly probes audio duration in ms using symphonia metadata (no decoding).
-fn probe_file_duration_ms(path: &std::path::Path) -> u64 {
+/// Quickly probes audio duration in ms using symphonia metadata.
+/// Falls back to scanning packet headers (no audio decoding) for fragmented HLS `.m4a` / VBR files
+/// where the container header does not store `n_frames`.
+pub fn probe_file_duration_ms(path: &std::path::Path) -> u64 {
     let Ok(file) = fs::File::open(path) else {
         return 0;
     };
@@ -217,7 +235,7 @@ fn probe_file_duration_ms(path: &std::path::Path) -> u64 {
     if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
         hint.with_extension(ext);
     }
-    let Ok(probed) = symphonia::default::get_probe().format(
+    let Ok(mut probed) = symphonia::default::get_probe().format(
         &hint,
         mss,
         &Default::default(),
@@ -233,10 +251,36 @@ fn probe_file_duration_ms(path: &std::path::Path) -> u64 {
     else {
         return 0;
     };
-    if let (Some(n_frames), Some(sr)) = (track.codec_params.n_frames, track.codec_params.sample_rate)
-    {
-        if sr > 0 {
+    let track_id = track.id;
+    let time_base = track.codec_params.time_base;
+    let sample_rate = track.codec_params.sample_rate;
+
+    if let (Some(n_frames), Some(sr)) = (track.codec_params.n_frames, sample_rate) {
+        if n_frames > 0 && sr > 0 {
             return (n_frames * 1000) / (sr as u64);
+        }
+    }
+
+    // Fragmented MP4 (HLS .m4a) & VBR MP3: scan packet headers without decoding audio (~1-2ms)
+    let mut total_dur: u64 = 0;
+    let mut max_end: u64 = 0;
+    while let Ok(pkt) = probed.format.next_packet() {
+        if pkt.track_id() == track_id {
+            total_dur = total_dur.saturating_add(pkt.dur);
+            max_end = max_end.max(pkt.ts.saturating_add(pkt.dur));
+        }
+    }
+    let units = max_end.max(total_dur);
+    if units == 0 {
+        return 0;
+    }
+    if let Some(tb) = time_base {
+        let t = tb.calc_time(units);
+        return t.seconds.saturating_mul(1000) + (t.frac * 1000.0).round() as u64;
+    }
+    if let Some(sr) = sample_rate {
+        if sr > 0 {
+            return (units * 1000) / (sr as u64);
         }
     }
     0

@@ -1,4 +1,5 @@
 use anyhow::{Context, Result};
+#[cfg(not(target_os = "android"))]
 use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -108,14 +109,7 @@ pub struct AppPaths {
 }
 
 impl AppPaths {
-    pub fn resolve() -> Result<Self> {
-        let proj = ProjectDirs::from("io", "cloudplay", "cloudplay")
-            .context("Could not determine OS config/data directories")?;
-
-        let config_dir = proj.config_dir().to_path_buf();
-        let data_dir = proj.data_local_dir().to_path_buf();
-        let cache_dir = proj.cache_dir().to_path_buf();
-
+    pub fn from_dirs(config_dir: PathBuf, data_dir: PathBuf, cache_dir: PathBuf) -> Result<Self> {
         fs::create_dir_all(&config_dir)?;
         fs::create_dir_all(&data_dir)?;
         fs::create_dir_all(&cache_dir)?;
@@ -125,6 +119,18 @@ impl AppPaths {
             data_dir,
             cache_dir,
         })
+    }
+
+    #[cfg(not(target_os = "android"))]
+    pub fn resolve() -> Result<Self> {
+        let proj = ProjectDirs::from("io", "cloudplay", "cloudplay")
+            .context("Could not determine OS config/data directories")?;
+
+        Self::from_dirs(
+            proj.config_dir().to_path_buf(),
+            proj.data_local_dir().to_path_buf(),
+            proj.cache_dir().to_path_buf(),
+        )
     }
 }
 
