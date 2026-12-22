@@ -452,9 +452,11 @@ function renderPlayer() {
   if (tr) {
     const grad = trackGradient(tr.id);
     coverEl.style.background = grad;
-    const artUrl = artProxyUrl(tr.artwork_url, "-t200x200.");
-    if (coverEl.dataset.tid !== String(tr.id)) {
-      coverEl.dataset.tid = String(tr.id);
+    const coverSize = document.body.classList.contains("focus-mode") ? "-t500x500." : "-t200x200.";
+    const artUrl = artProxyUrl(tr.artwork_url, coverSize);
+    const coverSig = `${tr.id}|${coverSize}`;
+    if (coverEl.dataset.tid !== coverSig) {
+      coverEl.dataset.tid = coverSig;
       coverEl.innerHTML = artUrl
         ? `<img src="${escAttr(artUrl)}" onerror="this.remove()" alt="" />`
         : "<span>♪</span>";
@@ -1485,6 +1487,15 @@ function initEvents() {
     invoke("export_track", { track: appState.current_track }).catch(err => showToast(String(err)));
   };
   document.getElementById("btn-lyrics").onclick = () => {
+    if (document.body.classList.contains("focus-mode")) {
+      const opening = !document.body.classList.contains("focus-lyrics");
+      document.body.classList.toggle("focus-lyrics", opening);
+      drawerOpen = opening;
+      drawerTab = "lyrics";
+      renderDrawer();
+      setTimeout(resizeCanvas, 60);
+      return;
+    }
     drawerOpen = !(drawerOpen && drawerTab === "lyrics");
     drawerTab = "lyrics";
     renderDrawer();
@@ -1505,13 +1516,55 @@ function initEvents() {
   document.getElementById("player-cover").ondblclick = () => {
     if (appState?.mini_mode) invoke("toggle_mini_player");
   };
-  document.getElementById("btn-drawer-close").onclick = () => { drawerOpen = false; renderDrawer(); };
+  document.getElementById("btn-drawer-close").onclick = () => {
+    drawerOpen = false;
+    document.body.classList.remove("focus-lyrics");
+    renderDrawer();
+    if (document.body.classList.contains("focus-mode")) {
+      setTimeout(resizeCanvas, 60);
+    }
+  };
   document.querySelectorAll("#drawer-seg .seg-btn").forEach(b => {
     b.onclick = () => { drawerTab = b.dataset.tab; renderDrawer(); };
   });
 
   document.getElementById("btn-mini").onclick = () => invoke("toggle_mini_player");
   document.getElementById("btn-tray").onclick = () => invoke("hide_to_tray");
+
+  // Desktop Fullscreen Listening / Focus Mode (click current track cover to enter, ← or Esc to exit)
+  const enterFocusMode = () => {
+    if (window.innerWidth <= 768) return;
+    if (document.body.classList.contains("mini-mode")) return;
+    if (!appState?.current_track) return;
+    document.body.classList.add("focus-mode");
+    drawerOpen = false;
+    document.body.classList.remove("focus-lyrics");
+    renderDrawer();
+    renderPlayer();
+    setTimeout(resizeCanvas, 50);
+  };
+  const exitFocusMode = () => {
+    if (!document.body.classList.contains("focus-mode")) return;
+    document.body.classList.remove("focus-mode", "focus-lyrics");
+    drawerOpen = false;
+    renderDrawer();
+    renderPlayer();
+    setTimeout(resizeCanvas, 50);
+  };
+  const playerCoverEl = document.getElementById("player-cover");
+  if (playerCoverEl) {
+    playerCoverEl.addEventListener("click", (e) => {
+      if (window.innerWidth <= 768) return;
+      e.stopPropagation();
+      if (!document.body.classList.contains("focus-mode")) {
+        enterFocusMode();
+      }
+    });
+  }
+  const btnFocusExit = document.getElementById("btn-focus-exit");
+  if (btnFocusExit) {
+    btnFocusExit.onclick = () => exitFocusMode();
+  }
 
   // Mobile fullscreen Now Playing toggle
   const playerLeft = document.querySelector("#player-bar .player-left");
@@ -1558,17 +1611,23 @@ function initEvents() {
     const dur = appState?.current_track?.duration_ms || 0;
     if (dur <= 0) return;
     isDraggingSeek = true;
+    try { vizWrap.setPointerCapture(e.pointerId); } catch (_) {}
     dragPreviewMs = Math.round(dur * ratioFromEv(e));
     document.getElementById("time-cur").textContent = fmtMs(dragPreviewMs);
     drawVisualizer();
   });
-  window.addEventListener("pointerup", () => {
+  const finishSeekDrag = (commit) => {
     if (!isDraggingSeek) return;
     isDraggingSeek = false;
-    currentPosMs = dragPreviewMs;
-    invoke("seek", { ms: dragPreviewMs });
+    if (commit) {
+      currentPosMs = dragPreviewMs;
+      invoke("seek", { ms: dragPreviewMs });
+    }
     drawVisualizer();
-  });
+  };
+  window.addEventListener("pointerup", () => finishSeekDrag(true));
+  window.addEventListener("pointercancel", () => finishSeekDrag(false));
+  window.addEventListener("blur", () => finishSeekDrag(false));
   vizWrap.addEventListener("pointermove", e => {
     const dur = appState?.current_track?.duration_ms || 0;
     if (dur <= 0) return;
@@ -1608,6 +1667,10 @@ function initEvents() {
     const tag = document.activeElement?.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA") {
       if (e.key === "Escape") document.activeElement.blur();
+      return;
+    }
+    if (e.key === "Escape" && document.body.classList.contains("focus-mode")) {
+      exitFocusMode();
       return;
     }
 
@@ -1696,6 +1759,9 @@ async function boot() {
     const prevQueueLen = appState?.queue?.length ?? 0;
     const prevLang = appState?.config?.language;
     appState = ev.payload;
+    if (appState?.current_track?.id !== prevTrackId) {
+      isDraggingSeek = false;
+    }
     if (!isDraggingSeek) {
       currentPosMs = appState.position_ms || 0;
       document.getElementById("time-cur").textContent = fmtMs(currentPosMs);
@@ -1725,6 +1791,7 @@ async function boot() {
 
   await listen("player:tick", (ev) => {
     const p = ev.payload;
+    if (appState && p.status) appState.status = p.status;
     if (p.spectrum_bars) spectrumBars = p.spectrum_bars;
     if (!isDraggingSeek) {
       currentPosMs = p.position_ms || 0;

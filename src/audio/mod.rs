@@ -243,6 +243,7 @@ impl AudioEngine {
             } else {
                 clear_flag.store(false, Ordering::Release);
             }
+            seek_req.store(-1, Ordering::Release);
             base_pos.store(0, Ordering::Relaxed);
             samples_played.store(0, Ordering::Relaxed);
 

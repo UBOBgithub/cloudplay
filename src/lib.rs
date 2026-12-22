@@ -1827,7 +1827,12 @@ pub fn run() {
                             }
 
                             // Only emit 30fps tick to WebView when visible & playing/paused (~0% CPU in tray!)
-                            if st_bg.window_visible.load(Ordering::Relaxed)
+                            let is_win_visible = st_bg.window_visible.load(Ordering::Relaxed)
+                                || h_bg
+                                    .get_webview_window("main")
+                                    .and_then(|w| w.is_visible().ok())
+                                    .unwrap_or(false);
+                            if is_win_visible
                                 && (status == PlaybackStatus::Playing || status == PlaybackStatus::Paused)
                             {
                                 let pos = st_bg.audio.current_position_ms();
