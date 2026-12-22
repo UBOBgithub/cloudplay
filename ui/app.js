@@ -9,60 +9,60 @@ const I18N = {
     nav_queue: "Очередь",
     nav_account: "Аккаунт",
     nav_settings: "Настройки",
-    paste_url: "Вставить ссылку",
+    paste_url: "Открыть URL",
     local_playlists: "Плейлисты",
-    search_placeholder: "Поиск треков, плейлистов, артистов...",
+    search_placeholder: "Треки, плейлисты, исполнители...",
     tracks: "Треки",
     playlists: "Плейлисты",
-    artists: "Артисты",
+    artists: "Исполнители",
     back: "Назад",
-    play_all: "▶ Играть всё",
-    download_all: "⤓ Скачать всё",
+    play_all: "Играть всё",
+    download_all: "Скачать всё",
     open_folder: "Открыть папку",
-    downloading_label: "Скачивание",
+    downloading_label: "Загрузка",
     download_done: "Загрузка завершена",
-    set_downloads: "Папка загрузок на ПК",
-    set_downloads_desc: "Все скачанные треки и плейлисты сохраняются в Music\\cloudplay",
+    set_downloads: "Папка загрузок",
+    set_downloads_desc: "Скачанные треки и плейлисты хранятся в Music\\cloudplay",
     lib_likes: "Лайки",
     lib_history: "История",
     lib_downloaded: "Скачанные",
-    empty_downloaded: "Пока нет скачанных треков — нажми ⤓ на любом треке или плейлисте",
-    badge_pc: "✓ ПК",
-    set_hotkeys: "Горячие клавиши управления",
-    set_hotkeys_desc: "Нажми на клавишу, чтобы переназначить (работает в любой раскладке RU/EN)",
+    empty_downloaded: "Нет скачанных треков",
+    badge_pc: "Локально",
+    set_hotkeys: "Горячие клавиши",
+    set_hotkeys_desc: "Нажмите на клавишу для переназначения (не зависит от раскладки)",
     reset_hotkeys: "Сбросить",
-    press_key: "Нажми клавишу...",
-    hk_play_pause: "Пауза / Плей",
+    press_key: "Нажмите клавишу...",
+    hk_play_pause: "Воспроизведение / Пауза",
     hk_next_track: "Следующий трек",
     hk_prev_track: "Предыдущий трек",
-    hk_seek_forward: "Перемотка +5 сек",
-    hk_seek_backward: "Перемотка -5 сек",
+    hk_seek_forward: "Перемотка +5 с",
+    hk_seek_backward: "Перемотка −5 с",
     hk_vol_up: "Громкость +",
     hk_vol_down: "Громкость −",
     hk_toggle_shuffle: "Перемешать",
-    hk_cycle_repeat: "Повтор (Repeat)",
+    hk_cycle_repeat: "Режим повтора",
     hk_cycle_eq: "Эквалайзер",
     hk_toggle_viz: "Визуализатор",
     hk_toggle_lyrics: "Текст песни",
     hk_toggle_mini: "Мини-плеер",
-    hk_focus_search: "Поиск",
+    hk_focus_search: "Фокус на поиск",
     clear_queue: "Очистить",
-    sync: "↻ Обновить",
+    sync: "Обновить",
     lyrics: "Текст",
     up_next: "Далее",
-    nothing_playing: "Ничего не играет",
-    empty_search_h: "Найди любую музыку на SoundCloud",
-    empty_search_p: "Прямой стриминг без рекламы • Работает из России без VPN",
-    quick_genres: "Быстрый старт",
+    nothing_playing: "Не воспроизводится",
+    empty_search_h: "Поиск по SoundCloud",
+    empty_search_p: "Введите название трека, плейлиста или исполнителя",
+    quick_genres: "Жанры",
     recently_played: "Недавно прослушанное",
-    reconnecting: "Переподключение...",
+    reconnecting: "Подключение...",
     empty_queue: "Очередь пуста",
-    empty_likes: "Пока нет лайков — нажми ♡ на любом треке",
-    empty_history: "История прослушиваний пуста",
-    empty_playlists: "Нет локальных плейлистов — нажми ＋ слева",
-    guest_title: "Гостевой режим",
-    guest_desc: "Поиск, прослушивание, локальные лайки и плейлисты работают без входа. Чтобы синхронизировать аккаунт SoundCloud, вставь cookie oauth_token в Настройках.",
-    open_settings: "Открыть настройки",
+    empty_likes: "Нет понравившихся треков",
+    empty_history: "История пуста",
+    empty_playlists: "Нет локальных плейлистов",
+    guest_title: "Вход не выполнен",
+    guest_desc: "Для синхронизации лайков и плейлистов SoundCloud укажите cookie oauth_token в настройках.",
+    open_settings: "Настройки",
     searching: "Поиск...",
     loading: "Загрузка...",
     no_results: "Ничего не найдено",
@@ -70,7 +70,7 @@ const I18N = {
     followers: "подписчиков",
     modal_url_title: "Открыть ссылку SoundCloud",
     modal_url_ph: "https://soundcloud.com/artist/track",
-    modal_pl_title: "Новый локальный плейлист",
+    modal_pl_title: "Новый плейлист",
     modal_pl_ph: "Название плейлиста",
     modal_add_pl_title: "Добавить в плейлист",
     cancel: "Отмена",
@@ -78,33 +78,33 @@ const I18N = {
     create: "Создать",
     save: "Сохранить",
     saved_toast: "Сохранено",
-    set_lang: "Язык интерфейса",
-    set_lang_desc: "Мгновенное переключение Русский / English",
-    set_tray: "Сворачивать в трей при закрытии (×)",
-    set_tray_desc: "Музыка продолжает играть в фоне, выход через ПКМ в трее",
-    set_autoplay: "Автопродолжение / Радио по треку",
-    set_autoplay_desc: "Подгружать похожие треки, когда очередь заканчивается",
-    set_eq: "5-полосный эквалайзер",
-    set_eq_desc: "Пресет обработки звука в реальном времени (клавиша E)",
-    set_norm: "Нормализация громкости + лимитер",
-    set_norm_desc: "Выравнивает тихие и громкие треки SoundCloud",
-    set_viz: "Визуализатор плеера",
-    set_viz_desc: "Волна SoundCloud или живой 32-полосный FFT-спектр (клавиша V)",
-    set_skip_go: "Автопропуск Go+ превью (30 сек)",
-    set_skip_go_desc: "Пропускать 30-секундные ознакомительные треки в очереди",
-    set_cache: "Дисковый кэш треков",
-    set_cache_desc: "Кэшировать прослушанное для мгновенного повторного запуска",
+    set_lang: "Язык",
+    set_lang_desc: "Русский / English",
+    set_tray: "Сворачивать в трей при закрытии",
+    set_tray_desc: "Воспроизведение продолжится в фоне; выход через меню трея",
+    set_autoplay: "Автовоспроизведение похожих",
+    set_autoplay_desc: "Добавлять похожие треки после окончания очереди",
+    set_eq: "Эквалайзер (5 полос)",
+    set_eq_desc: "Пресет обработки звука (клавиша E)",
+    set_norm: "Нормализация громкости",
+    set_norm_desc: "Выравнивание громкости с мягким лимитером",
+    set_viz: "Визуализатор",
+    set_viz_desc: "Волна или 32-полосный FFT-спектр (клавиша V)",
+    set_skip_go: "Пропускать Go+ превью",
+    set_skip_go_desc: "Автоматически пропускать 30-секундные ознакомительные треки",
+    set_cache: "Кэш на диске",
+    set_cache_desc: "Хранить прослушанные треки локально",
     clear_cache: "Очистить кэш",
     set_discord: "Discord Rich Presence",
-    set_discord_desc: "Показывать текущий трек в статусе Discord",
-    set_dpi: "Встроенный DPI Bypass (DoH + TLS split)",
-    set_dpi_desc: "Автоматический обход при блокировке API провайдером",
-    set_proxy: "HTTP / SOCKS5 Прокси",
-    set_proxy_desc: "Оставь пустым для автовыбора (например socks5h://127.0.0.1:1080)",
+    set_discord_desc: "Отображать текущий трек в статусе Discord",
+    set_dpi: "DPI Bypass (DoH + TLS split)",
+    set_dpi_desc: "Автоматический обход при блокировке API",
+    set_proxy: "Прокси (HTTP / SOCKS5)",
+    set_proxy_desc: "Пусто для автоопределения (например, socks5h://127.0.0.1:1080)",
     set_token: "SoundCloud oauth_token",
-    set_token_desc: "Cookie oauth_token из браузера для синхронизации лайков и плейлистов",
-    lyrics_not_found: "Текст песни не найден",
-    play_first_lyrics: "Включи трек, чтобы увидеть текст",
+    set_token_desc: "Cookie oauth_token для синхронизации аккаунта",
+    lyrics_not_found: "Текст не найден",
+    play_first_lyrics: "Включите трек для отображения текста",
   },
   en: {
     nav_search: "Search",
@@ -112,68 +112,68 @@ const I18N = {
     nav_queue: "Queue",
     nav_account: "Account",
     nav_settings: "Settings",
-    paste_url: "Paste URL",
+    paste_url: "Open URL",
     local_playlists: "Playlists",
-    search_placeholder: "Search tracks, playlists, artists...",
+    search_placeholder: "Tracks, playlists, artists...",
     tracks: "Tracks",
     playlists: "Playlists",
     artists: "Artists",
     back: "Back",
-    play_all: "▶ Play All",
-    download_all: "⤓ Download All",
+    play_all: "Play All",
+    download_all: "Download All",
     open_folder: "Open Folder",
     downloading_label: "Downloading",
     download_done: "Download complete",
     set_downloads: "Downloads Folder",
-    set_downloads_desc: "All downloaded tracks and playlists are saved to Music\\cloudplay",
+    set_downloads_desc: "Downloaded tracks and playlists are stored in Music\\cloudplay",
     lib_likes: "Likes",
     lib_history: "History",
     lib_downloaded: "Downloaded",
-    empty_downloaded: "No downloaded tracks yet — click ⤓ on any track or playlist",
-    badge_pc: "✓ PC",
-    set_hotkeys: "Control Hotkeys",
-    set_hotkeys_desc: "Click any key to rebind (works across RU/EN keyboard layouts)",
+    empty_downloaded: "No downloaded tracks",
+    badge_pc: "Local",
+    set_hotkeys: "Hotkeys",
+    set_hotkeys_desc: "Click a key to rebind (layout-independent)",
     reset_hotkeys: "Reset",
     press_key: "Press a key...",
     hk_play_pause: "Play / Pause",
     hk_next_track: "Next Track",
     hk_prev_track: "Previous Track",
     hk_seek_forward: "Seek +5s",
-    hk_seek_backward: "Seek -5s",
-    hk_vol_up: "Volume Up",
-    hk_vol_down: "Volume Down",
+    hk_seek_backward: "Seek −5s",
+    hk_vol_up: "Volume +",
+    hk_vol_down: "Volume −",
     hk_toggle_shuffle: "Shuffle",
-    hk_cycle_repeat: "Repeat Mode",
+    hk_cycle_repeat: "Repeat",
     hk_cycle_eq: "Equalizer",
     hk_toggle_viz: "Visualizer",
     hk_toggle_lyrics: "Lyrics",
     hk_toggle_mini: "Mini-Player",
     hk_focus_search: "Focus Search",
     clear_queue: "Clear",
-    sync: "↻ Refresh",
+    sync: "Refresh",
     lyrics: "Lyrics",
     up_next: "Up Next",
-    nothing_playing: "Nothing playing",
-    empty_search_h: "Search anything on SoundCloud",
-    empty_search_p: "Ad-free direct streaming • Ultra-low RAM",
-    quick_genres: "Quick Picks",
+    nothing_playing: "Not playing",
+    empty_search_h: "Search SoundCloud",
+    empty_search_p: "Enter a track, playlist, or artist name",
+    quick_genres: "Genres",
     recently_played: "Recently Played",
-    reconnecting: "Reconnecting...",
+    reconnecting: "Connecting...",
     empty_queue: "Queue is empty",
-    empty_likes: "No likes yet — click ♡ on any track",
-    empty_history: "Listening history is empty",
-    empty_playlists: "No local playlists yet — click ＋ in the sidebar",
-    guest_title: "Guest Mode",
-    guest_desc: "Search, playback, local likes and playlists work without signing in. To sync your SoundCloud account, paste your oauth_token cookie in Settings.",
-    open_settings: "Open Settings",
+    empty_likes: "No liked tracks",
+    empty_history: "History is empty",
+    empty_playlists: "No local playlists",
+    guest_title: "Not signed in",
+    guest_desc: "To sync SoundCloud likes and playlists, set your oauth_token cookie in Settings.",
+    open_settings: "Settings",
     searching: "Searching...",
     loading: "Loading...",
-    no_results: "No results found",
+    no_results: "No results",
     tracks_count: "tracks",
     followers: "followers",
     modal_url_title: "Open SoundCloud URL",
     modal_url_ph: "https://soundcloud.com/artist/track",
-    modal_pl_title: "New Local Playlist",
+    modal_pl_title: "New Playlist",
     modal_pl_ph: "Playlist name",
     modal_add_pl_title: "Add to Playlist",
     cancel: "Cancel",
@@ -182,30 +182,30 @@ const I18N = {
     save: "Save",
     saved_toast: "Saved",
     set_lang: "Language",
-    set_lang_desc: "Instant switch between Russian and English",
-    set_tray: "Minimize to Tray on Close (×)",
-    set_tray_desc: "Keep playing in background; quit via tray right-click menu",
-    set_autoplay: "Autoplay / Related Radio",
-    set_autoplay_desc: "Queue related tracks automatically when queue ends",
+    set_lang_desc: "Russian / English",
+    set_tray: "Minimize to tray on close",
+    set_tray_desc: "Keep playing in background; quit from the tray menu",
+    set_autoplay: "Autoplay related tracks",
+    set_autoplay_desc: "Queue related tracks when playback reaches the end",
     set_eq: "5-Band Equalizer",
-    set_eq_desc: "Real-time audio preset (hotkey: E)",
-    set_norm: "Volume Normalization + Limiter",
-    set_norm_desc: "Levels quiet and loud SoundCloud tracks",
-    set_viz: "Player Visualizer",
-    set_viz_desc: "SoundCloud Waveform or 32-band real-time FFT Spectrum (hotkey: V)",
-    set_skip_go: "Auto-skip Go+ 30s previews",
-    set_skip_go_desc: "Skip 30-second snippet tracks automatically in queue",
-    set_cache: "Local Disk Audio Cache",
-    set_cache_desc: "Cache played tracks for instant replay",
+    set_eq_desc: "Audio EQ preset (key E)",
+    set_norm: "Volume normalization",
+    set_norm_desc: "RMS loudness leveling with soft limiter",
+    set_viz: "Visualizer",
+    set_viz_desc: "Waveform or 32-band FFT spectrum (key V)",
+    set_skip_go: "Skip Go+ previews",
+    set_skip_go_desc: "Automatically skip 30-second preview tracks",
+    set_cache: "Disk cache",
+    set_cache_desc: "Store played tracks locally",
     clear_cache: "Clear Cache",
     set_discord: "Discord Rich Presence",
-    set_discord_desc: "Show current track in your Discord status",
-    set_dpi: "Built-in DPI Bypass (DoH + TLS split)",
-    set_dpi_desc: "Automatic fallback if ISP blocks SoundCloud API",
-    set_proxy: "HTTP / SOCKS5 Proxy",
+    set_discord_desc: "Show active track in Discord status",
+    set_dpi: "DPI Bypass (DoH + TLS split)",
+    set_dpi_desc: "Automatic bypass when ISP blocks API",
+    set_proxy: "Proxy (HTTP / SOCKS5)",
     set_proxy_desc: "Leave empty for auto (e.g. socks5h://127.0.0.1:1080)",
     set_token: "SoundCloud oauth_token",
-    set_token_desc: "Browser oauth_token cookie for syncing likes & playlists",
+    set_token_desc: "Browser oauth_token cookie for account sync",
     lyrics_not_found: "Lyrics not found",
     play_first_lyrics: "Play a track to view lyrics",
   },
@@ -238,12 +238,28 @@ let dragPreviewMs = 0;
 let lastMutedVol = 0.8;
 let toastTimer = null;
 
-// ── Deterministic Apple Music-style Gradient Cover (fallback if artwork blocked) ──
-function trackGradient(seed) {
-  const h1 = (Math.abs(Number(seed) * 2654435761) % 360);
-  const h2 = (h1 + 48) % 360;
-  return `linear-gradient(135deg, hsl(${h1}, 58%, 38%) 0%, hsl(${h2}, 52%, 22%) 100%)`;
-}
+// Unified monochrome SVG icon set (1.75px stroke)
+const ICONS = {
+  note: `<svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`,
+  play: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>`,
+  pause: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>`,
+  loading: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>`,
+  heart: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>`,
+  heartFilled: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="currentColor" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>`,
+  plus: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>`,
+  close: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`,
+  list: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="8" x2="21" y1="6" y2="6"/><line x1="8" x2="21" y1="12" y2="12"/><line x1="8" x2="21" y1="18" y2="18"/><line x1="3" x2="3.01" y1="6" y2="6"/><line x1="3" x2="3.01" y1="12" y2="12"/><line x1="3" x2="3.01" y1="18" y2="18"/></svg>`,
+  download: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>`,
+  check: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`,
+  trash: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`,
+  folder: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>`,
+  hardDrive: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="22" x2="2" y1="12" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" x2="6.01" y1="16" y2="16"/><line x1="10" x2="10.01" y1="16" y2="16"/></svg>`,
+  volHigh: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`,
+  volLow: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>`,
+  volMute: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/></svg>`,
+  repeat: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>`,
+  repeatOne: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/><path d="M11 10h1v4"/></svg>`,
+};
 
 function artProxyUrl(rawUrl, size = "-t300x300.") {
   if (!rawUrl) return null;
@@ -254,16 +270,15 @@ function artProxyUrl(rawUrl, size = "-t300x300.") {
   return sized;
 }
 
-function coverHtml(trackOrUrl, seed, sizeClass = "") {
+function coverHtml(trackOrUrl, _seed, sizeClass = "") {
   const raw = typeof trackOrUrl === "string" ? trackOrUrl : trackOrUrl?.artwork_url;
   const url = artProxyUrl(raw, "-t300x300.");
-  const grad = trackGradient(seed || 42);
   if (url) {
-    return `<div class="cover-art ${sizeClass}" style="background:${grad}">
+    return `<div class="cover-art ${sizeClass}">
       <img src="${escAttr(url)}" loading="lazy" onerror="this.remove()" alt="" />
     </div>`;
   }
-  return `<div class="cover-art ${sizeClass}" style="background:${grad}"><span>♪</span></div>`;
+  return `<div class="cover-art ${sizeClass}">${ICONS.note}</div>`;
 }
 
 function fmtMs(ms) {
@@ -412,31 +427,19 @@ function applyI18n() {
 // ── Renderers ────────────────────────────────────────────────────────────────
 function updateBackdrop(track) {
   const bg = document.getElementById("bg-blur");
-  if (!track) {
+  if (!track || !track.artwork_url) {
     bg.style.backgroundImage = "";
-    bg.style.background = "radial-gradient(circle at 22% 25%, #2a2438 0%, #101016 55%, #09090c 100%)";
+    bg.style.background = "";
     return;
   }
-  const grad = trackGradient(track.id);
-  if (track.artwork_url) {
-    const hi = artProxyUrl(track.artwork_url, "-t500x500.");
-    // Preload with Image() so we only switch backgroundImage if reachable (else keep lush gradient!)
-    const img = new Image();
-    img.onload = () => {
-      if (appState?.current_track?.id === track.id) {
-        bg.style.backgroundImage = `url("${hi}")`;
-      }
-    };
-    img.onerror = () => {
-      bg.style.backgroundImage = "";
-      bg.style.background = grad;
-    };
-    bg.style.background = grad;
-    img.src = hi;
-  } else {
-    bg.style.backgroundImage = "";
-    bg.style.background = grad;
-  }
+  const hi = artProxyUrl(track.artwork_url, "-t500x500.");
+  const img = new Image();
+  img.onload = () => {
+    if (appState?.current_track?.id === track.id) {
+      bg.style.backgroundImage = `url("${hi}")`;
+    }
+  };
+  img.src = hi;
 }
 
 function renderPlayer() {
@@ -450,8 +453,6 @@ function renderPlayer() {
 
   const coverEl = document.getElementById("player-cover");
   if (tr) {
-    const grad = trackGradient(tr.id);
-    coverEl.style.background = grad;
     const coverSize = document.body.classList.contains("focus-mode") ? "-t500x500." : "-t200x200.";
     const artUrl = artProxyUrl(tr.artwork_url, coverSize);
     const coverSig = `${tr.id}|${coverSize}`;
@@ -459,7 +460,7 @@ function renderPlayer() {
       coverEl.dataset.tid = coverSig;
       coverEl.innerHTML = artUrl
         ? `<img src="${escAttr(artUrl)}" onerror="this.remove()" alt="" />`
-        : "<span>♪</span>";
+        : ICONS.note;
       updateBackdrop(tr);
     }
     document.getElementById("player-title").textContent = tr.title;
@@ -467,23 +468,25 @@ function renderPlayer() {
     document.getElementById("time-tot").textContent = fmtMs(tr.duration_ms);
     const likeBtn = document.getElementById("btn-player-like");
     const isLiked = likedSet.has(tr.id);
-    likeBtn.textContent = isLiked ? "♥" : "♡";
+    likeBtn.innerHTML = isLiked ? ICONS.heartFilled : ICONS.heart;
     likeBtn.classList.toggle("liked", isLiked);
   } else {
     coverEl.dataset.tid = "";
-    coverEl.innerHTML = "<span>♪</span>";
+    coverEl.innerHTML = ICONS.note;
     document.getElementById("player-title").textContent = t("nothing_playing");
     document.getElementById("player-artist").textContent = "cloudplay";
     document.getElementById("time-tot").textContent = "00:00";
   }
 
   const playBtn = document.getElementById("btn-play");
-  playBtn.textContent = appState.status === "Playing" ? "❚❚" : (appState.status === "Loading" ? "◌" : "▶");
+  playBtn.innerHTML = appState.status === "Playing"
+    ? ICONS.pause
+    : (appState.status === "Loading" ? ICONS.loading : ICONS.play);
 
   document.getElementById("btn-shuffle").classList.toggle("active", appState.shuffle);
   const repBtn = document.getElementById("btn-repeat");
   repBtn.classList.toggle("active", appState.repeat !== "Off");
-  repBtn.textContent = appState.repeat === "One" ? "↻1" : "↻";
+  repBtn.innerHTML = appState.repeat === "One" ? ICONS.repeatOne : ICONS.repeat;
 
   const eqLabel = { Flat: "Flat", BassBoost: "Bass+", Club: "Club", Vocal: "Vocal", Treble: "Treble", Soft: "Soft" }[appState.config.eq_preset] || appState.config.eq_preset;
   document.getElementById("btn-eq").textContent = `EQ: ${eqLabel}`;
@@ -495,7 +498,9 @@ function renderPlayer() {
 
   const vol = Math.round((appState.config.volume ?? 0.8) * 100);
   document.getElementById("vol-slider").value = vol;
-  document.getElementById("btn-mute").textContent = vol === 0 ? "🔇" : (vol < 45 ? "🔉" : "🔊");
+  document.getElementById("btn-mute").innerHTML = vol === 0
+    ? ICONS.volMute
+    : (vol < 45 ? ICONS.volLow : ICONS.volHigh);
 
   drawVisualizer();
   syncAndroidMediaNotification();
@@ -554,7 +559,7 @@ function renderTrackCards(tracks, container) {
       <div class="media-card ${isPlaying ? "playing" : ""}" data-idx="${i}" data-tid="${tr.id}">
         <div class="card-art-wrap">
           ${coverHtml(tr, tr.id)}
-          <button class="card-play-fab" data-act="play" data-idx="${i}">${isPlaying && appState.status === "Playing" ? "❚❚" : "▶"}</button>
+          <button class="card-play-fab" data-act="play" data-idx="${i}">${isPlaying && appState.status === "Playing" ? ICONS.pause : ICONS.play}</button>
         </div>
         <div class="card-title" title="${escAttr(tr.title)}">${esc(tr.title)}</div>
         <div class="card-sub" title="${escAttr(tr.artist)}">${esc(tr.artist)}</div>
@@ -605,20 +610,20 @@ function renderTrackListRows(tracks, container, opts = {}) {
     const isLiked = likedSet.has(tr.id);
     const isDl = isTrackDownloaded(tr);
     const actionsHtml = opts.compact
-      ? (opts.isQueue ? `<button class="icon-btn sm" data-act="remove" data-idx="${i}" title="Remove">✕</button>` : "")
+      ? (opts.isQueue ? `<button class="icon-btn sm" data-act="remove" data-idx="${i}" title="Remove">${ICONS.close}</button>` : "")
       : opts.isDownloaded
-      ? `<button class="icon-btn sm" data-act="delete_file" data-idx="${i}" title="Delete from PC" style="color:var(--danger)">🗑</button>`
+      ? `<button class="icon-btn sm" data-act="delete_file" data-idx="${i}" title="Delete" style="color:var(--danger)">${ICONS.trash}</button>`
       : `
-          <button class="icon-btn sm ${isLiked ? "liked" : ""}" data-act="like" data-idx="${i}">${isLiked ? "♥" : "♡"}</button>
+          <button class="icon-btn sm ${isLiked ? "liked" : ""}" data-act="like" data-idx="${i}">${isLiked ? ICONS.heartFilled : ICONS.heart}</button>
           ${opts.isQueue
-            ? `<button class="icon-btn sm" data-act="remove" data-idx="${i}" title="Remove">✕</button>`
-            : `<button class="icon-btn sm" data-act="queue" data-idx="${i}" title="+ Queue">＋</button>`}
-          <button class="icon-btn sm" data-act="addpl" data-idx="${i}" title="+ Playlist">☰</button>
-          <button class="icon-btn sm" data-act="save" data-idx="${i}" title="${isDl ? "Saved on PC" : "Save"}">${isDl ? "✓" : "⤓"}</button>
+            ? `<button class="icon-btn sm" data-act="remove" data-idx="${i}" title="Remove">${ICONS.close}</button>`
+            : `<button class="icon-btn sm" data-act="queue" data-idx="${i}" title="+ Queue">${ICONS.plus}</button>`}
+          <button class="icon-btn sm" data-act="addpl" data-idx="${i}" title="+ Playlist">${ICONS.list}</button>
+          <button class="icon-btn sm" data-act="save" data-idx="${i}" title="${isDl ? "Saved" : "Download"}">${isDl ? ICONS.check : ICONS.download}</button>
         `;
     return `
       <div class="track-row ${opts.compact ? "compact" : ""} ${isPlaying ? "playing" : ""}" data-idx="${i}" data-tid="${tr.id}" data-is-queue="${opts.isQueue ? "1" : "0"}">
-        <span class="track-idx">${isPlaying ? "▶" : i + 1}</span>
+        <span class="track-idx">${isPlaying ? "▸" : i + 1}</span>
         ${coverHtml(tr, tr.id, "xs")}
         <div class="track-info">
           <div class="track-title" title="${escAttr(tr.title)}">${esc(tr.title)} ${tr.is_go_plus ? `<span class="badge-go">Go+ 30s</span>` : ""}${!opts.isDownloaded && isDl ? `<span class="badge-pc">${t("badge_pc")}</span>` : ""}</div>
@@ -644,12 +649,12 @@ function renderTrackListRows(tracks, container, opts = {}) {
         else if (act === "remove") invoke("queue_remove", { index: idx });
         else if (act === "addpl") openAddToPlaylistModal(track);
         else if (act === "save") {
-          showToast(`⤓ ${track.title}...`);
+          showToast(`${t("downloading_label")}: ${track.title}`);
           invoke("export_track", { track }).then(() => refreshDownloaded()).catch(err => showToast(String(err)));
         } else if (act === "delete_file" && track.local_path) {
           invoke("delete_downloaded_track", { path: track.local_path })
             .then(() => {
-              showToast(`🗑 ${track.title}`);
+              showToast(track.title);
               refreshDownloaded();
             })
             .catch(err => showToast(String(err)));
@@ -762,8 +767,8 @@ function renderSidebarPlaylists() {
   const pls = libraryData.local_playlists || [];
   const dlItem = `
     <div class="pl-item" data-sys-dl="1">
-      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">💾 ${esc(t("lib_downloaded"))}</span>
-      <span style="font-size:11px;opacity:.75">${downloadedKeys.size}</span>
+      <span class="pl-item-label">${ICONS.hardDrive}<span>${esc(t("lib_downloaded"))}</span></span>
+      <span class="pill-count">${downloadedKeys.size}</span>
     </div>`;
   el.innerHTML = dlItem + pls.map((p, i) => `
     <div class="pl-item" data-idx="${i}">
@@ -802,9 +807,9 @@ function renderLibraryView() {
   } else if (librarySection === "downloaded") {
     el.innerHTML = `
       <div class="drilldown-bar">
-        <span class="drilldown-title">💾 ${t("lib_downloaded")} (${downloadedTracks.length})</span>
+        <span class="drilldown-title">${ICONS.hardDrive}<span>${t("lib_downloaded")} (${downloadedTracks.length})</span></span>
         <button id="btn-dl-refresh" class="btn-glass sm">${t("sync")}</button>
-        <button id="btn-dl-openfolder" class="btn-glass sm">📁 ${t("open_folder")}</button>
+        <button id="btn-dl-openfolder" class="btn-glass sm">${ICONS.folder}<span>${t("open_folder")}</span></button>
         ${downloadedTracks.length ? `<button id="btn-dl-playall" class="btn-primary sm">${t("play_all")}</button>` : ""}
       </div>
       <div id="lib-dl-tracks"></div>`;
@@ -847,7 +852,7 @@ function renderLibraryView() {
     const dlCard = `
       <div class="media-card" data-sys-dl-card="1">
         <div class="card-art-wrap">
-          <div class="cover-art" style="background:linear-gradient(135deg,#059669,#0f766e,#115e59)"><span>💾</span></div>
+          <div class="cover-art downloaded-cover">${ICONS.hardDrive}</div>
         </div>
         <div class="card-title">${esc(t("lib_downloaded"))}</div>
         <div class="card-sub">${downloadedKeys.size} ${t("tracks_count")}</div>
@@ -968,7 +973,7 @@ function renderSettingsView() {
     ${toggleRow("skip_go_plus_previews", t("set_skip_go"), t("set_skip_go_desc"), c.skip_go_plus_previews)}
     <div class="setting-card">
       <div class="setting-info"><span class="setting-title">${t("set_downloads")}</span><span class="setting-desc">${t("set_downloads_desc")}</span></div>
-      <button id="btn-open-downloads" class="btn-glass sm">📁 ${t("open_folder")}</button>
+      <button id="btn-open-downloads" class="btn-glass sm">${ICONS.folder}<span>${t("open_folder")}</span></button>
     </div>
     <div class="setting-card">
       <div class="setting-info"><span class="setting-title">${t("set_cache")} (${cacheMb} / ${c.cache_max_mb} MB)</span><span class="setting-desc">${t("set_cache_desc")}</span></div>
@@ -1204,25 +1209,24 @@ function drawVisualizer() {
       const lvl = Math.max(4, bars[i] || 0) / 100;
       const bh = Math.max(3 * dpr, lvl * (h - 2 * dpr));
       const x = i * (barW + gap);
-      ctx.fillStyle = ratio <= progress ? "rgba(255,255,255,0.95)" : "rgba(255,255,255,0.28)";
+      ctx.fillStyle = ratio <= progress ? "#f97316" : "rgba(255,255,255,0.22)";
       ctx.beginPath();
-      ctx.roundRect(x, h - bh, barW, bh, 2 * dpr);
+      ctx.roundRect(x, h - bh, barW, bh, 1.5 * dpr);
       ctx.fill();
     }
     return;
   }
 
-  // SoundCloud-style Waveform
+  // Waveform / progress bar
   const peaks = appState.waveform_peaks || [];
   if (peaks.length === 0) {
-    // Clean Apple Music pill scrubber fallback
     const cy = h / 2;
-    const th = 4 * dpr;
-    ctx.fillStyle = "rgba(255,255,255,0.18)";
+    const th = 3 * dpr;
+    ctx.fillStyle = "rgba(255,255,255,0.16)";
     ctx.beginPath();
     ctx.roundRect(0, cy - th / 2, w, th, th / 2);
     ctx.fill();
-    ctx.fillStyle = "#ffffff";
+    ctx.fillStyle = "#f97316";
     ctx.beginPath();
     ctx.roundRect(0, cy - th / 2, w * progress, th, th / 2);
     ctx.fill();
@@ -1242,9 +1246,9 @@ function drawVisualizer() {
     const x = i * (barW + gap);
     const played = (i / barsCount) <= progress;
 
-    ctx.fillStyle = played ? "rgba(255,255,255,0.94)" : "rgba(255,255,255,0.25)";
+    ctx.fillStyle = played ? "#f97316" : "rgba(255,255,255,0.22)";
     ctx.fillRect(x, midY - topH, barW, topH);
-    ctx.fillStyle = played ? "rgba(255,255,255,0.42)" : "rgba(255,255,255,0.12)";
+    ctx.fillStyle = played ? "rgba(249,115,22,0.4)" : "rgba(255,255,255,0.1)";
     ctx.fillRect(x, midY + 1 * dpr, barW, botH);
   }
 }
