@@ -245,10 +245,18 @@ function trackGradient(seed) {
   return `linear-gradient(135deg, hsl(${h1}, 58%, 38%) 0%, hsl(${h2}, 52%, 22%) 100%)`;
 }
 
+function artProxyUrl(rawUrl, size = "-t300x300.") {
+  if (!rawUrl) return null;
+  const sized = rawUrl.replace("-large.", size);
+  if (sized.startsWith("https://")) {
+    return `http://scart.localhost/img?u=${encodeURIComponent(sized)}`;
+  }
+  return sized;
+}
+
 function coverHtml(trackOrUrl, seed, sizeClass = "") {
-  const url = typeof trackOrUrl === "string"
-    ? trackOrUrl
-    : (trackOrUrl?.artwork_url ? trackOrUrl.artwork_url.replace("-large.", "-t300x300.") : null);
+  const raw = typeof trackOrUrl === "string" ? trackOrUrl : trackOrUrl?.artwork_url;
+  const url = artProxyUrl(raw, "-t300x300.");
   const grad = trackGradient(seed || 42);
   if (url) {
     return `<div class="cover-art ${sizeClass}" style="background:${grad}">
@@ -411,7 +419,7 @@ function updateBackdrop(track) {
   }
   const grad = trackGradient(track.id);
   if (track.artwork_url) {
-    const hi = track.artwork_url.replace("-large.", "-t500x500.");
+    const hi = artProxyUrl(track.artwork_url, "-t500x500.");
     // Preload with Image() so we only switch backgroundImage if reachable (else keep lush gradient!)
     const img = new Image();
     img.onload = () => {
@@ -444,7 +452,7 @@ function renderPlayer() {
   if (tr) {
     const grad = trackGradient(tr.id);
     coverEl.style.background = grad;
-    const artUrl = tr.artwork_url ? tr.artwork_url.replace("-large.", "-t200x200.") : null;
+    const artUrl = artProxyUrl(tr.artwork_url, "-t200x200.");
     if (coverEl.dataset.tid !== String(tr.id)) {
       coverEl.dataset.tid = String(tr.id);
       coverEl.innerHTML = artUrl

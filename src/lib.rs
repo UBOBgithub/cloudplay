@@ -218,6 +218,7 @@ pub struct BackendState {
     window_visible: AtomicBool,
     download_active: Arc<AtomicBool>,
     download_cancel: Arc<AtomicBool>,
+    art_http: tokio::sync::OnceCell<reqwest::Client>,
     rt_handle: tokio::runtime::Handle,
 }
 
@@ -333,6 +334,76 @@ impl BackendState {
 
     fn emit_toast(&self, app: &AppHandle, msg: impl Into<String>) {
         let _ = app.emit("app:toast", msg.into());
+    }
+
+    async fn get_art_http_client(&self) -> reqwest::Client {
+        self.art_http
+            .get_or_init(|| async {
+                let sc_client = self.sc.read().unwrap().clone();
+                if sc_client.mode.proxy_url().is_some() {
+                    return sc_client.http;
+                }
+                // `i1.sndcdn.com` is often SNI-blocked in RU even when api-v2 works directly.
+                // Start our built-in DPI bypass (DoH + TLS ClientHello split) for artwork fetches!
+                if let Ok(dpi_url) = crate::network::start_dpi_bypass_proxy().await {
+                    if let Ok(proxy) = reqwest::Proxy::all(&dpi_url) {
+                        if let Ok(c) = reqwest::Client::builder()
+                            .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/128.0.0.0 Safari/537.36")
+                            .connect_timeout(Duration::from_secs(6))
+                            .timeout(Duration::from_secs(12))
+                            .pool_max_idle_per_host(8)
+                            .proxy(proxy)
+                            .build()
+                        {
+                            return c;
+                        }
+                    }
+                }
+                sc_client.http
+            })
+            .await
+            .clone()
+    }
+
+    async fn fetch_artwork_cached(&self, url: &str) -> Result<Vec<u8>, String> {
+        let mut h: u64 = 0xcbf29ce484222325;
+        for b in url.as_bytes() {
+            h ^= *b as u64;
+            h = h.wrapping_mul(0x100000001b3);
+        }
+        let art_dir = self.paths.cache_dir.join("art");
+        let cache_file = art_dir.join(format!("{:016x}.img", h));
+        if let Ok(bytes) = tokio::fs::read(&cache_file).await {
+            if bytes.len() > 100 {
+                return Ok(bytes);
+            }
+        }
+
+        let http = self.get_art_http_client().await;
+        let bytes = match crate::audio::decoder::fetch_url_range_chunked(&http, url).await {
+            Ok(b) if b.len() > 100 => b,
+            _ => {
+                // Fallback to -large. if -t300x300. / -t500x500. failed or returned 404
+                let fallback = url
+                    .replace("-t500x500.", "-large.")
+                    .replace("-t300x300.", "-large.")
+                    .replace("-t200x200.", "-large.");
+                if fallback != url {
+                    crate::audio::decoder::fetch_url_range_chunked(&http, &fallback)
+                        .await
+                        .map_err(|e| e.to_string())?
+                } else {
+                    return Err("Artwork fetch failed".into());
+                }
+            }
+        };
+
+        let _ = tokio::fs::create_dir_all(&art_dir).await;
+        let tmp = cache_file.with_extension("tmp");
+        if tokio::fs::write(&tmp, &bytes).await.is_ok() {
+            let _ = tokio::fs::rename(&tmp, &cache_file).await;
+        }
+        Ok(bytes)
     }
 
     fn play_queue_idx(&self, app: &AppHandle, idx: usize) {
@@ -1293,7 +1364,57 @@ pub fn run() {
     #[cfg(target_os = "android")]
     let force_dpi = false;
 
-    let builder = tauri::Builder::default().setup(move |app| {
+    let rt_art = rt.handle().clone();
+    let builder = tauri::Builder::default()
+        .register_asynchronous_uri_scheme_protocol("scart", move |ctx, request, responder| {
+            let uri_str = request.uri().to_string();
+            let raw_url = extract_query_param(&uri_str, "u").unwrap_or_default();
+            if !raw_url.starts_with("https://") {
+                responder.respond(
+                    tauri::http::Response::builder()
+                        .status(400)
+                        .body(Vec::new())
+                        .unwrap(),
+                );
+                return;
+            }
+            let app_handle = ctx.app_handle().clone();
+            let rt_c = rt_art.clone();
+            rt_c.spawn(async move {
+                let Some(st) = app_handle.try_state::<Arc<BackendState>>() else {
+                    responder.respond(
+                        tauri::http::Response::builder()
+                            .status(503)
+                            .body(Vec::new())
+                            .unwrap(),
+                    );
+                    return;
+                };
+                match st.fetch_artwork_cached(&raw_url).await {
+                    Ok(bytes) => {
+                        let mime = detect_image_mime(&bytes);
+                        responder.respond(
+                            tauri::http::Response::builder()
+                                .status(200)
+                                .header("Content-Type", mime)
+                                .header("Access-Control-Allow-Origin", "*")
+                                .header("Cache-Control", "public, max-age=31536000")
+                                .body(bytes)
+                                .unwrap(),
+                        );
+                    }
+                    Err(_) => {
+                        responder.respond(
+                            tauri::http::Response::builder()
+                                .status(404)
+                                .body(Vec::new())
+                                .unwrap(),
+                        );
+                    }
+                }
+            });
+        })
+        .setup(move |app| {
         let handle = app.handle().clone();
 
         #[cfg(target_os = "android")]
@@ -1350,6 +1471,7 @@ pub fn run() {
             window_visible: AtomicBool::new(true),
             download_active: Arc::new(AtomicBool::new(false)),
             download_cancel: Arc::new(AtomicBool::new(false)),
+            art_http: tokio::sync::OnceCell::new(),
             rt_handle: rt_handle.clone(),
         });
 
@@ -1787,4 +1909,51 @@ pub fn run() {
         .expect("error while running cloudplay");
 
     drop(rt);
+}
+
+fn extract_query_param(uri: &str, key: &str) -> Option<String> {
+    let (_, query) = uri.split_once('?')?;
+    let prefix = format!("{}=", key);
+    for pair in query.split('&') {
+        if let Some(val) = pair.strip_prefix(&prefix) {
+            return Some(percent_decode(val));
+        }
+    }
+    None
+}
+
+fn percent_decode(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let h1 = (bytes[i + 1] as char).to_digit(16);
+            let h2 = (bytes[i + 2] as char).to_digit(16);
+            if let (Some(a), Some(b)) = (h1, h2) {
+                out.push(((a << 4) | b) as u8);
+                i += 3;
+                continue;
+            }
+        } else if bytes[i] == b'+' {
+            out.push(b' ');
+            i += 1;
+            continue;
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn detect_image_mime(bytes: &[u8]) -> &'static str {
+    if bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47]) {
+        "image/png"
+    } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        "image/webp"
+    } else if bytes.starts_with(b"GIF8") {
+        "image/gif"
+    } else {
+        "image/jpeg"
+    }
 }
