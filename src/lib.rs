@@ -36,7 +36,8 @@ use crate::soundcloud::SoundCloudClient;
 use crate::storage::cache::AudioCache;
 use crate::storage::{
     default_music_dir, downloaded_track_keys, export_track_to_dir, export_track_to_music,
-    sanitize_filename, scan_downloaded_tracks, ExportOutcome, LocalLibrary, StorageManager,
+    record_tracks_artwork, sanitize_filename, scan_downloaded_tracks_with_art, track_download_key,
+    ExportOutcome, LocalLibrary, StorageManager,
 };
 
 #[cfg(not(target_os = "android"))]
@@ -682,6 +683,10 @@ async fn sync_account(
         .fetch_my_playlists(0)
         .await
         .map_err(|e| e.to_string())?;
+    record_tracks_artwork(&likes);
+    for pl in &playlists {
+        record_tracks_artwork(&pl.tracks);
+    }
     state.playback.lock().unwrap().account_user = Some(me.clone());
     state.emit_state(&app);
     Ok(AccountSyncPayload {
@@ -869,8 +874,32 @@ fn cancel_batch_download(state: State<'_, Arc<BackendState>>) {
 }
 
 #[tauri::command]
-fn get_downloaded_tracks() -> Vec<Track> {
-    scan_downloaded_tracks()
+fn get_downloaded_tracks(state: State<'_, Arc<BackendState>>) -> Vec<Track> {
+    let mut extra_art = std::collections::HashMap::new();
+    {
+        let lib = &state.storage.lock().unwrap().library;
+        for entry in &lib.history {
+            if let Some(ref art) = entry.track.artwork_url {
+                extra_art.insert(
+                    track_download_key(&entry.track.artist, &entry.track.title),
+                    art.clone(),
+                );
+            }
+        }
+        for t in &lib.local_likes {
+            if let Some(ref art) = t.artwork_url {
+                extra_art.insert(track_download_key(&t.artist, &t.title), art.clone());
+            }
+        }
+        for pl in &lib.local_playlists {
+            for t in &pl.tracks {
+                if let Some(ref art) = t.artwork_url {
+                    extra_art.insert(track_download_key(&t.artist, &t.title), art.clone());
+                }
+            }
+        }
+    }
+    scan_downloaded_tracks_with_art(&extra_art)
 }
 
 #[tauri::command]

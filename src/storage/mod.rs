@@ -175,6 +175,45 @@ pub fn track_download_key(artist: &str, title: &str) -> String {
     sanitize_filename(&format!("{} - {}", artist, title)).to_lowercase()
 }
 
+fn artwork_index_path() -> PathBuf {
+    default_music_dir().join(".artwork_index.json")
+}
+
+/// Loads saved `download_key -> artwork_url` map from `Music/cloudplay/.artwork_index.json`.
+pub fn load_artwork_index() -> std::collections::HashMap<String, String> {
+    let path = artwork_index_path();
+    fs::read_to_string(&path)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+/// Merges `artwork_url` entries for a slice of tracks into `Music/cloudplay/.artwork_index.json`.
+pub fn record_tracks_artwork(tracks: &[Track]) {
+    let mut map = load_artwork_index();
+    let mut changed = false;
+    for t in tracks {
+        if let Some(ref art) = t.artwork_url {
+            if !art.trim().is_empty() {
+                let key = track_download_key(&t.artist, &t.title);
+                if map.get(&key).map(|v| v != art).unwrap_or(true) {
+                    map.insert(key, art.clone());
+                    changed = true;
+                }
+            }
+        }
+    }
+    if changed {
+        let path = artwork_index_path();
+        if let Ok(json) = serde_json::to_string(&map) {
+            let tmp = path.with_extension("json.tmp");
+            if fs::write(&tmp, json).is_ok() {
+                let _ = fs::rename(&tmp, &path);
+            }
+        }
+    }
+}
+
 fn collect_audio_files(dir: &std::path::Path, out: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
@@ -296,9 +335,17 @@ fn stable_path_id(path: &str) -> u64 {
     hash | (1u64 << 62)
 }
 
-/// Scans `%USERPROFILE%\Music\cloudplay` (including playlist subfolders) and returns playable Tracks.
-pub fn scan_downloaded_tracks() -> Vec<Track> {
+/// Scans `%USERPROFILE%\Music\cloudplay` (including playlist subfolders) and returns playable Tracks,
+/// enriching each track with known `artwork_url` from the artwork index and local library.
+pub fn scan_downloaded_tracks_with_art(
+    extra_art: &std::collections::HashMap<String, String>,
+) -> Vec<Track> {
     let root = default_music_dir();
+    let mut art_map = load_artwork_index();
+    for (k, v) in extra_art {
+        art_map.entry(k.clone()).or_insert_with(|| v.clone());
+    }
+
     let mut files = Vec::new();
     collect_audio_files(&root, &mut files);
     // Sort newest first
@@ -316,6 +363,8 @@ pub fn scan_downloaded_tracks() -> Vec<Track> {
                 .and_then(|s| s.to_str())
                 .unwrap_or("Unknown")
                 .to_string();
+            let stem_key = stem.to_lowercase();
+            let artwork_url = art_map.get(&stem_key).cloned();
             let (artist, title) = if let Some((a, t)) = stem.split_once(" - ") {
                 (a.trim().to_string(), t.trim().to_string())
             } else {
@@ -340,7 +389,7 @@ pub fn scan_downloaded_tracks() -> Vec<Track> {
                 artist_id: 0,
                 duration_ms: dur,
                 full_duration_ms: dur,
-                artwork_url: None,
+                artwork_url,
                 waveform_url: None,
                 permalink_url: String::new(),
                 is_go_plus: false,
@@ -376,6 +425,7 @@ pub async fn export_track_to_dir(
     out_dir: &std::path::Path,
 ) -> Result<ExportOutcome> {
     fs::create_dir_all(out_dir)?;
+    record_tracks_artwork(std::slice::from_ref(&track));
     let safe_name = sanitize_filename(&format!("{} - {}", track.artist, track.title));
 
     // 1. Skip if already downloaded to this folder
