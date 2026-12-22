@@ -343,23 +343,14 @@ impl BackendState {
                 if sc_client.mode.proxy_url().is_some() {
                     return sc_client.http;
                 }
-                // `i1.sndcdn.com` is often SNI-blocked in RU even when api-v2 works directly.
-                // Start our built-in DPI bypass (DoH + TLS ClientHello split) for artwork fetches!
-                if let Ok(dpi_url) = crate::network::start_dpi_bypass_proxy().await {
-                    if let Ok(proxy) = reqwest::Proxy::all(&dpi_url) {
-                        if let Ok(c) = reqwest::Client::builder()
-                            .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/128.0.0.0 Safari/537.36")
-                            .connect_timeout(Duration::from_secs(6))
-                            .timeout(Duration::from_secs(12))
-                            .pool_max_idle_per_host(8)
-                            .proxy(proxy)
-                            .build()
-                        {
-                            return c;
-                        }
-                    }
-                }
-                sc_client.http
+                reqwest::Client::builder()
+                    .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/128.0.0.0 Safari/537.36")
+                    .connect_timeout(Duration::from_secs(5))
+                    .timeout(Duration::from_secs(10))
+                    .pool_max_idle_per_host(12)
+                    .no_proxy()
+                    .build()
+                    .unwrap_or(sc_client.http)
             })
             .await
             .clone()
@@ -374,30 +365,55 @@ impl BackendState {
         let art_dir = self.paths.cache_dir.join("art");
         let cache_file = art_dir.join(format!("{:016x}.img", h));
         if let Ok(bytes) = tokio::fs::read(&cache_file).await {
-            if bytes.len() > 100 {
+            if is_valid_image(&bytes) {
                 return Ok(bytes);
             }
+            let _ = tokio::fs::remove_file(&cache_file).await;
         }
 
         let http = self.get_art_http_client().await;
-        let bytes = match crate::audio::decoder::fetch_url_range_chunked(&http, url).await {
-            Ok(b) if b.len() > 100 => b,
-            _ => {
-                // Fallback to -large. if -t300x300. / -t500x500. failed or returned 404
-                let fallback = url
-                    .replace("-t500x500.", "-large.")
-                    .replace("-t300x300.", "-large.")
-                    .replace("-t200x200.", "-large.");
-                if fallback != url {
-                    crate::audio::decoder::fetch_url_range_chunked(&http, &fallback)
-                        .await
-                        .map_err(|e| e.to_string())?
-                } else {
-                    return Err("Artwork fetch failed".into());
+        let dim = if url.contains("-t500x500.") { 500 } else { 300 };
+        // Normalize to -t500x500. for crisp source, fall back to -large. if needed
+        let src_hi = url
+            .replace("-t300x300.", "-t500x500.")
+            .replace("-t200x200.", "-t500x500.")
+            .replace("-large.", "-t500x500.");
+        let src_orig = url
+            .replace("-t500x500.", "-large.")
+            .replace("-t300x300.", "-large.")
+            .replace("-t200x200.", "-large.");
+
+        let candidates = [
+            format!(
+                "https://wsrv.nl/?url={}&w={}&h={}&fit=cover&output=webp",
+                percent_encode(&src_hi),
+                dim,
+                dim
+            ),
+            format!(
+                "https://wsrv.nl/?url={}&w={}&h={}&fit=cover&output=webp",
+                percent_encode(&src_orig),
+                dim,
+                dim
+            ),
+            url.to_string(),
+        ];
+
+        let mut fetched: Option<Vec<u8>> = None;
+        for cand in &candidates {
+            if let Ok(resp) = http.get(cand).send().await {
+                if resp.status().is_success() {
+                    if let Ok(b) = resp.bytes().await {
+                        if is_valid_image(&b) {
+                            fetched = Some(b.to_vec());
+                            break;
+                        }
+                    }
                 }
             }
-        };
+        }
 
+        let bytes = fetched.ok_or_else(|| "Artwork fetch failed".to_string())?;
         let _ = tokio::fs::create_dir_all(&art_dir).await;
         let tmp = cache_file.with_extension("tmp");
         if tokio::fs::write(&tmp, &bytes).await.is_ok() {
@@ -1944,6 +1960,32 @@ fn percent_decode(input: &str) -> String {
         i += 1;
     }
     String::from_utf8_lossy(&out).into_owned()
+}
+
+fn percent_encode(input: &str) -> String {
+    let mut out = String::with_capacity(input.len() + 16);
+    for b in input.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char);
+            }
+            _ => {
+                out.push_str(&format!("%{:02X}", b));
+            }
+        }
+    }
+    out
+}
+
+fn is_valid_image(bytes: &[u8]) -> bool {
+    if bytes.len() < 12 {
+        return false;
+    }
+    // JPEG, PNG, WEBP, GIF
+    bytes.starts_with(&[0xFF, 0xD8, 0xFF])
+        || bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47])
+        || (&bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP")
+        || bytes.starts_with(b"GIF8")
 }
 
 fn detect_image_mime(bytes: &[u8]) -> &'static str {
