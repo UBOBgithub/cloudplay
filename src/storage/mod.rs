@@ -377,7 +377,7 @@ pub fn scan_downloaded_tracks_with_art(
                 .and_then(|n| n.to_str())
                 .map(|s| s.to_string());
             let display_artist = match folder_label {
-                Some(f) => format!("{} • 📁 {}", artist, f),
+                Some(f) => format!("{} / {}", artist, f),
                 None => artist,
             };
             let dur = probe_file_duration_ms(&path);

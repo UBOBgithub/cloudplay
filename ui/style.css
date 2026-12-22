@@ -1,3 +1,40 @@
+/* OFFLINE SELF-HOSTED FONTS — Space Grotesk (Latin/Digits) + Manrope (Cyrillic) */
+@font-face {
+  font-family: "Space Grotesk";
+  src: url("fonts/space-grotesk-latin.woff2") format("woff2");
+  font-weight: 300 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Space Grotesk";
+  src: url("fonts/space-grotesk-latin-ext.woff2") format("woff2");
+  font-weight: 300 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0;
+}
+
+@font-face {
+  font-family: "Manrope";
+  src: url("fonts/manrope-cyrillic.woff2") format("woff2");
+  font-weight: 300 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+@font-face {
+  font-family: "Manrope";
+  src: url("fonts/manrope-cyrillic-ext.woff2") format("woff2");
+  font-weight: 300 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+
 :root {
   /* Palette — Warm Obsidian & Burnished Amber (OKLCH calibrated, zero indigo cast) */
   --bg-canvas: oklch(0.132 0.004 60);
@@ -60,12 +97,12 @@
   --dur-slow: 320ms;
 
   /* Typography */
-  --font: "Segoe UI Variable Text", "Segoe UI Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  --font-display: "Segoe UI Variable Display", "Segoe UI Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font: "Space Grotesk", "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-display: "Space Grotesk", "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
 
   /* Layout */
-  --sidebar-w: 224px;
+  --sidebar-w: 188px;
   --player-h: 78px;
 }
 
@@ -171,19 +208,37 @@ input:disabled {
   }
 }
 
-/* ATMOSPHERIC AMBIENT LAYER */
-#bg-blur {
+/* EXPRESSIVE AUDIO-REACTIVE BLURRED BACKDROP */
+#bg-stage {
   position: fixed;
-  inset: -64px;
+  inset: -72px;
   z-index: 0;
-  background: var(--bg-canvas);
+  pointer-events: none;
+  --bg-scale: 1.05;
+  --bg-bright: 0.62;
+  --bg-sat: 1.42;
+  --bg-hue: 0deg;
+  --bg-tx: 0px;
+  --bg-ty: 0px;
+  --bg-energy: 0;
+  transform: translate3d(var(--bg-tx), var(--bg-ty), 0) scale(var(--bg-scale));
+  filter: blur(50px) saturate(var(--bg-sat)) brightness(var(--bg-bright)) hue-rotate(var(--bg-hue));
+  transition: transform 90ms linear, filter 110ms linear;
+  will-change: transform, filter;
+}
+
+.bg-layer {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(65% 65% at 25% 25%, oklch(0.30 0.06 44) 0%, oklch(0.13 0.005 60) 100%);
   background-size: cover;
   background-position: center;
-  opacity: 0.14;
-  filter: blur(72px) saturate(1.35) brightness(0.45);
-  transition: opacity 0.6s var(--ease-out), background-image 0.6s var(--ease-out);
-  pointer-events: none;
-  will-change: opacity;
+  opacity: 0;
+  transition: opacity 0.85s var(--ease-out);
+}
+
+.bg-layer.active {
+  opacity: 0.56;
 }
 
 #bg-scrim {
@@ -192,9 +247,8 @@ input:disabled {
   z-index: 1;
   pointer-events: none;
   background:
-    radial-gradient(64% 48% at 14% -6%, oklch(0.70 0.14 48 / 0.065) 0%, transparent 72%),
-    radial-gradient(52% 46% at 88% 10%, oklch(0.55 0.025 220 / 0.045) 0%, transparent 70%),
-    linear-gradient(180deg, oklch(0.132 0.004 60 / 0.56) 0%, oklch(0.128 0.004 60 / 0.86) 55%, oklch(0.122 0.004 60 / 0.94) 100%);
+    radial-gradient(76% 62% at 50% 100%, oklch(0.12 0.004 60 / 0.52) 0%, transparent 72%),
+    linear-gradient(180deg, oklch(0.11 0.004 60 / 0.34) 0%, oklch(0.11 0.004 60 / 0.54) 55%, oklch(0.10 0.004 60 / 0.68) 100%);
 }
 
 #app {
@@ -206,32 +260,32 @@ input:disabled {
   background: transparent;
 }
 
-/* SIDEBAR */
+/* SIDEBAR — compact width, full-height Linear/Arc distribution */
 #sidebar {
   width: var(--sidebar-w);
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  padding: 12px 10px;
-  background: var(--bg-sidebar);
-  backdrop-filter: var(--blur-chrome);
-  -webkit-backdrop-filter: var(--blur-chrome);
+  padding: 10px 8px 10px;
+  background: oklch(0.135 0.005 60 / 0.62);
+  backdrop-filter: blur(24px) saturate(1.3);
+  -webkit-backdrop-filter: blur(24px) saturate(1.3);
   border-right: 1px solid var(--border);
   box-shadow: inset -1px 0 0 oklch(0 0 0 / 0.25);
-  gap: 8px;
+  gap: 6px;
 }
 
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 4px 6px 10px;
+  gap: 8px;
+  padding: 2px 6px 8px;
   border-bottom: 1px solid var(--border-subtle);
 }
 
 .brand-logo {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   border-radius: var(--r-md);
   background: linear-gradient(160deg, oklch(0.24 0.015 55) 0%, oklch(0.175 0.008 55) 100%);
   border: 1px solid var(--border-strong);
@@ -282,14 +336,14 @@ input:disabled {
 .nav-btn {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
-  padding: 7px 10px;
+  padding: 6px 9px;
   border: 1px solid transparent;
   border-radius: var(--r-md);
   background: transparent;
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
   transition:
@@ -347,8 +401,17 @@ input:disabled {
   color: var(--text);
 }
 
+.sidebar-footer {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .sidebar-actions {
-  padding: 4px 0 2px;
+  padding: 2px 0 0;
 }
 
 .sidebar-section-header {
@@ -1749,9 +1812,8 @@ body.mini-mode .timeline-row {
 }
 
 /* DESKTOP LISTENING / FOCUS MODE */
-body.focus-mode #bg-blur {
-  opacity: 0.52;
-  filter: blur(64px) saturate(1.45) brightness(0.42);
+body.focus-mode .bg-layer.active {
+  opacity: 0.72;
 }
 
 body.focus-mode #sidebar,
@@ -1997,6 +2059,23 @@ body.focus-mode .lyric-line {
   #sidebar .sidebar-section-header,
   #sidebar .sidebar-playlists {
     display: none !important;
+  }
+
+  #sidebar .sidebar-footer {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: none;
+    flex-direction: row;
+    flex: 2;
+    gap: 2px;
+  }
+
+  #sidebar .nav-primary {
+    flex: 3;
+  }
+
+  #sidebar .nav-secondary {
+    flex: 1;
   }
 
   #sidebar .nav-list {

@@ -238,29 +238,29 @@ let dragPreviewMs = 0;
 let lastMutedVol = 0.8;
 let toastTimer = null;
 
-// Unified monochrome SVG icon set (1.75px stroke)
+// Geometric duotone SVG icon set (1.6px stroke + subtle fill)
 const ICONS = {
-  note: `<svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`,
-  noteSm: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`,
-  back: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>`,
-  play: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>`,
-  pause: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>`,
-  loading: `<svg class="ico ico-spin" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>`,
-  heart: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>`,
-  heartFilled: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="currentColor" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>`,
-  plus: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>`,
-  close: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`,
-  list: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="8" x2="21" y1="6" y2="6"/><line x1="8" x2="21" y1="12" y2="12"/><line x1="8" x2="21" y1="18" y2="18"/><line x1="3" x2="3.01" y1="6" y2="6"/><line x1="3" x2="3.01" y1="12" y2="12"/><line x1="3" x2="3.01" y1="18" y2="18"/></svg>`,
-  download: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>`,
-  check: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`,
-  trash: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`,
-  folder: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>`,
-  hardDrive: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="22" x2="2" y1="12" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" x2="6.01" y1="16" y2="16"/><line x1="10" x2="10.01" y1="16" y2="16"/></svg>`,
-  volHigh: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`,
-  volLow: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>`,
-  volMute: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/></svg>`,
-  repeat: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>`,
-  repeatOne: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/><path d="M11 10h1v4"/></svg>`,
+  note: `<svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.5" cy="17.5" r="3" fill="currentColor" fill-opacity="0.22"/><circle cx="17.5" cy="15.5" r="3" fill="currentColor" fill-opacity="0.22"/><path d="M9.5 17.5V5.5l11-2v12"/></svg>`,
+  noteSm: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.5" cy="17.5" r="2.8" fill="currentColor" fill-opacity="0.22"/><circle cx="17.5" cy="15.5" r="2.8" fill="currentColor" fill-opacity="0.22"/><path d="M9.3 17.5V5.5l11-2v12"/></svg>`,
+  back: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m14.5 18-6-6 6-6"/></svg>`,
+  play: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><polygon points="6.5 4.5 19.5 12 6.5 19.5 6.5 4.5"/></svg>`,
+  pause: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><rect x="6" y="4.5" width="4" height="15" rx="1.2"/><rect x="14" y="4.5" width="4" height="15" rx="1.2"/></svg>`,
+  loading: `<svg class="ico ico-spin" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>`,
+  heart: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" fill="currentColor" fill-opacity="0.12"/></svg>`,
+  heartFilled: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>`,
+  plus: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>`,
+  close: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`,
+  list: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="3" height="3" rx="0.8" fill="currentColor" fill-opacity="0.28"/><rect x="3" y="10.5" width="3" height="3" rx="0.8" fill="currentColor" fill-opacity="0.28"/><rect x="3" y="16.5" width="3" height="3" rx="0.8" fill="currentColor" fill-opacity="0.28"/><path d="M9.5 6H21"/><path d="M9.5 12H21"/><path d="M9.5 18H18"/></svg>`,
+  download: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="15" width="18" height="5" rx="1.5" fill="currentColor" fill-opacity="0.16"/><polyline points="7.5 9.5 12 14 16.5 9.5"/><line x1="12" x2="12" y1="14" y2="3.5"/></svg>`,
+  check: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity="0.14" stroke="none"/><polyline points="20 6 9 17 4 12"/></svg>`,
+  trash: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18.5 6.5v13a1.5 1.5 0 0 1-1.5 1.5H7a1.5 1.5 0 0 1-1.5-1.5v-13" fill="currentColor" fill-opacity="0.14"/><path d="M3.5 6.5h17"/><path d="M9 6.5V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2.5"/></svg>`,
+  folder: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z" fill="currentColor" fill-opacity="0.16"/></svg>`,
+  hardDrive: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" fill="currentColor" fill-opacity="0.16"/><line x1="22" x2="2" y1="12" y2="12"/><circle cx="6.5" cy="16" r="0.8" fill="currentColor"/><circle cx="10.5" cy="16" r="0.8" fill="currentColor"/></svg>`,
+  volHigh: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" fill-opacity="0.22"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`,
+  volLow: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" fill-opacity="0.22"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>`,
+  volMute: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" fill-opacity="0.14"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/></svg>`,
+  repeat: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>`,
+  repeatOne: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/><path d="M11 10h1v4"/></svg>`,
 };
 
 function artProxyUrl(rawUrl, size = "-t300x300.") {
@@ -426,22 +426,122 @@ function applyI18n() {
   });
 }
 
-// ── Renderers ────────────────────────────────────────────────────────────────
+// ── Dual-Layer Crossfading & Audio-Reactive Blurred Backdrop ─────────────────
+let activeBgSlot = "a";
+let lastBgTrackId = null;
+let smoothBass = 0;
+let smoothMid = 0;
+let smoothEnergy = 0;
+let prevBass = 0;
+let beatPulse = 0;
+let colorDriftPhase = 0;
+const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+function seededTrackBackdrop(track) {
+  let h = 2166136261;
+  const key = String(track?.id || track?.title || "cloudplay");
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  const hue1 = (Math.abs(h) % 360);
+  const hue2 = (hue1 + 52 + (Math.abs(h >> 8) % 60)) % 360;
+  return `radial-gradient(65% 65% at 24% 28%, oklch(0.52 0.16 ${hue1}) 0%, transparent 70%), radial-gradient(70% 70% at 78% 72%, oklch(0.46 0.15 ${hue2}) 0%, oklch(0.14 0.01 ${hue1}) 100%)`;
+}
+
+function swapBgLayer(bgValue, isImageUrl) {
+  const nextSlot = activeBgSlot === "a" ? "b" : "a";
+  const nextEl = document.getElementById(`bg-blur-${nextSlot}`);
+  const prevEl = document.getElementById(`bg-blur-${activeBgSlot}`);
+  if (!nextEl || !prevEl) return;
+  if (isImageUrl) {
+    nextEl.style.background = "";
+    nextEl.style.backgroundImage = `url("${bgValue}")`;
+  } else {
+    nextEl.style.backgroundImage = "";
+    nextEl.style.background = bgValue;
+  }
+  nextEl.classList.add("active");
+  prevEl.classList.remove("active");
+  activeBgSlot = nextSlot;
+}
+
 function updateBackdrop(track) {
-  const bg = document.getElementById("bg-blur");
-  if (!track || !track.artwork_url) {
-    bg.style.backgroundImage = "";
-    bg.style.background = "";
+  const tid = track ? (track.id || track.title) : null;
+  if (tid === lastBgTrackId) return;
+  lastBgTrackId = tid;
+
+  if (!track) {
+    swapBgLayer("radial-gradient(65% 65% at 25% 25%, oklch(0.28 0.05 44) 0%, oklch(0.13 0.005 60) 100%)", false);
+    return;
+  }
+  if (!track.artwork_url) {
+    swapBgLayer(seededTrackBackdrop(track), false);
     return;
   }
   const hi = artProxyUrl(track.artwork_url, "-t500x500.");
   const img = new Image();
   img.onload = () => {
-    if (appState?.current_track?.id === track.id) {
-      bg.style.backgroundImage = `url("${hi}")`;
+    if ((appState?.current_track?.id || appState?.current_track?.title) === tid) {
+      swapBgLayer(hi, true);
+    }
+  };
+  img.onerror = () => {
+    if ((appState?.current_track?.id || appState?.current_track?.title) === tid) {
+      swapBgLayer(seededTrackBackdrop(track), false);
     }
   };
   img.src = hi;
+}
+
+function updateReactiveBackdrop() {
+  const stage = document.getElementById("bg-stage");
+  if (!stage || prefersReducedMotion.matches) return;
+
+  const isPlaying = String(appState?.status || "").toLowerCase() === "playing";
+  let rawBass = 0;
+  let rawMid = 0;
+  let rawAll = 0;
+  if (isPlaying && spectrumBars && spectrumBars.length >= 16) {
+    for (let i = 0; i < 6; i++) rawBass += (spectrumBars[i] || 0);
+    rawBass = rawBass / 600; // 0..1
+    for (let i = 6; i < 18; i++) rawMid += (spectrumBars[i] || 0);
+    rawMid = rawMid / 1200;
+    for (let i = 0; i < spectrumBars.length; i++) rawAll += (spectrumBars[i] || 0);
+    rawAll = rawAll / (spectrumBars.length * 100);
+  }
+
+  // Fast attack on beat hits, smooth musical decay
+  smoothBass += (rawBass - smoothBass) * (rawBass > smoothBass ? 0.44 : 0.14);
+  smoothMid += (rawMid - smoothMid) * (rawMid > smoothMid ? 0.34 : 0.12);
+  smoothEnergy += (rawAll - smoothEnergy) * (rawAll > smoothEnergy ? 0.35 : 0.11);
+
+  const delta = rawBass - prevBass;
+  prevBass = rawBass;
+  if (isPlaying && delta > 0.075 && rawBass > 0.24) {
+    beatPulse = Math.min(1, beatPulse + delta * 1.9);
+  } else {
+    beatPulse *= 0.84;
+  }
+
+  if (isPlaying) {
+    colorDriftPhase += 0.012 + smoothMid * 0.032;
+  }
+
+  const scale = 1.05 + smoothBass * 0.10 + beatPulse * 0.065;
+  const bright = 0.62 + smoothEnergy * 0.28 + beatPulse * 0.16;
+  const sat = 1.42 + smoothMid * 0.42 + beatPulse * 0.22;
+  const hue = Math.sin(colorDriftPhase) * 14 + beatPulse * 6;
+  const tx = Math.sin(colorDriftPhase * 0.7) * 10;
+  const ty = Math.cos(colorDriftPhase * 0.5) * 8;
+
+  stage.style.setProperty("--bg-scale", scale.toFixed(4));
+  stage.style.setProperty("--bg-bright", bright.toFixed(3));
+  stage.style.setProperty("--bg-sat", sat.toFixed(3));
+  stage.style.setProperty("--bg-hue", `${hue.toFixed(2)}deg`);
+  stage.style.setProperty("--bg-tx", `${tx.toFixed(1)}px`);
+  stage.style.setProperty("--bg-ty", `${ty.toFixed(1)}px`);
+  stage.style.setProperty("--bg-energy", Math.min(1, smoothBass * 0.8 + beatPulse * 0.5).toFixed(3));
 }
 
 function renderPlayer() {
@@ -475,6 +575,7 @@ function renderPlayer() {
   } else {
     coverEl.dataset.tid = "";
     coverEl.innerHTML = ICONS.note;
+    updateBackdrop(null);
     document.getElementById("player-title").textContent = t("nothing_playing");
     document.getElementById("player-artist").textContent = "cloudplay";
     document.getElementById("time-tot").textContent = "00:00";
@@ -1814,6 +1915,7 @@ async function boot() {
       document.getElementById("time-cur").textContent = fmtMs(currentPosMs);
     }
     drawVisualizer();
+    updateReactiveBackdrop();
     updateActiveLyricLine();
   });
 
