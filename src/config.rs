@@ -70,6 +70,8 @@ pub struct AppConfig {
     pub show_cover_art: bool,
     /// Show SoundCloud-style waveform visualization.
     pub show_waveform: bool,
+    /// Smooth crossfade duration in seconds (0 = off, 2..5 = fade-out/fade-in).
+    pub crossfade_secs: u8,
     /// Customizable keyboard shortcuts (action -> KeyboardEvent.code).
     #[serde(default = "default_hotkeys")]
     pub hotkeys: HashMap<String, String>,
@@ -96,6 +98,7 @@ impl Default for AppConfig {
             dpi_bypass: true,
             show_cover_art: true,
             show_waveform: true,
+            crossfade_secs: 0,
             hotkeys: default_hotkeys(),
         }
     }

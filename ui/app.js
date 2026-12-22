@@ -105,6 +105,15 @@ const I18N = {
     set_token_desc: "Cookie oauth_token для синхронизации аккаунта",
     lyrics_not_found: "Текст не найден",
     play_first_lyrics: "Включите трек для отображения текста",
+    now_playing: "Сейчас",
+    next_in_queue: "Следующий в очереди",
+    filter_placeholder: "Фильтр по названию или артисту...",
+    shuffle_play: "Вперемешку",
+    set_crossfade: "Плавный переход (Crossfade)",
+    set_crossfade_desc: "Плавное затухание в конце и нарастание в начале трека",
+    off: "Выкл",
+    dur_h: "ч",
+    dur_m: "мин",
   },
   en: {
     nav_search: "Search",
@@ -208,6 +217,15 @@ const I18N = {
     set_token_desc: "Browser oauth_token cookie for account sync",
     lyrics_not_found: "Lyrics not found",
     play_first_lyrics: "Play a track to view lyrics",
+    now_playing: "Now",
+    next_in_queue: "Next in queue",
+    filter_placeholder: "Filter by title or artist...",
+    shuffle_play: "Shuffle",
+    set_crossfade: "Crossfade",
+    set_crossfade_desc: "Smooth fade-out at track end and fade-in on next track",
+    off: "Off",
+    dur_h: "h",
+    dur_m: "m",
   },
 };
 
@@ -237,30 +255,59 @@ let isDraggingSeek = false;
 let dragPreviewMs = 0;
 let lastMutedVol = 0.8;
 let toastTimer = null;
+let showRemainingTime = localStorage.getItem("cp_remaining_time") === "1";
 
-// Geometric duotone SVG icon set (1.6px stroke + subtle fill)
+function updateTotalTimeLabel() {
+  const el = document.getElementById("time-tot");
+  if (!el) return;
+  const dur = appState?.current_track?.duration_ms || 0;
+  if (showRemainingTime && dur > 0) {
+    const pos = isDraggingSeek ? dragPreviewMs : currentPosMs;
+    const rem = Math.max(0, dur - pos);
+    el.textContent = `−${fmtMs(rem)}`;
+  } else {
+    el.textContent = fmtMs(dur);
+  }
+}
+
+function fmtTotalDuration(tracks) {
+  const totalMs = (tracks || []).reduce((acc, tr) => acc + (tr?.duration_ms || 0), 0);
+  const totalMin = Math.round(totalMs / 60000);
+  if (totalMin < 60) return `${totalMin} ${t("dur_m")}`;
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  return `${h} ${t("dur_h")} ${m} ${t("dur_m")}`;
+}
+
+function eqBarsHtml(isPlaying) {
+  return `<span class="eq-bars ${isPlaying ? "" : "paused"}" aria-hidden="true"><span></span><span></span><span></span></span>`;
+}
+
+// Geometric duotone SVG icon set (1.6px stroke + subtle fill, slightly larger)
 const ICONS = {
-  note: `<svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.5" cy="17.5" r="3" fill="currentColor" fill-opacity="0.22"/><circle cx="17.5" cy="15.5" r="3" fill="currentColor" fill-opacity="0.22"/><path d="M9.5 17.5V5.5l11-2v12"/></svg>`,
-  noteSm: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.5" cy="17.5" r="2.8" fill="currentColor" fill-opacity="0.22"/><circle cx="17.5" cy="15.5" r="2.8" fill="currentColor" fill-opacity="0.22"/><path d="M9.3 17.5V5.5l11-2v12"/></svg>`,
-  back: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m14.5 18-6-6 6-6"/></svg>`,
-  play: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><polygon points="6.5 4.5 19.5 12 6.5 19.5 6.5 4.5"/></svg>`,
-  pause: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><rect x="6" y="4.5" width="4" height="15" rx="1.2"/><rect x="14" y="4.5" width="4" height="15" rx="1.2"/></svg>`,
-  loading: `<svg class="ico ico-spin" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>`,
-  heart: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" fill="currentColor" fill-opacity="0.12"/></svg>`,
-  heartFilled: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>`,
-  plus: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>`,
-  close: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`,
-  list: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="3" height="3" rx="0.8" fill="currentColor" fill-opacity="0.28"/><rect x="3" y="10.5" width="3" height="3" rx="0.8" fill="currentColor" fill-opacity="0.28"/><rect x="3" y="16.5" width="3" height="3" rx="0.8" fill="currentColor" fill-opacity="0.28"/><path d="M9.5 6H21"/><path d="M9.5 12H21"/><path d="M9.5 18H18"/></svg>`,
-  download: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="15" width="18" height="5" rx="1.5" fill="currentColor" fill-opacity="0.16"/><polyline points="7.5 9.5 12 14 16.5 9.5"/><line x1="12" x2="12" y1="14" y2="3.5"/></svg>`,
-  check: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity="0.14" stroke="none"/><polyline points="20 6 9 17 4 12"/></svg>`,
-  trash: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18.5 6.5v13a1.5 1.5 0 0 1-1.5 1.5H7a1.5 1.5 0 0 1-1.5-1.5v-13" fill="currentColor" fill-opacity="0.14"/><path d="M3.5 6.5h17"/><path d="M9 6.5V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2.5"/></svg>`,
-  folder: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z" fill="currentColor" fill-opacity="0.16"/></svg>`,
-  hardDrive: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" fill="currentColor" fill-opacity="0.16"/><line x1="22" x2="2" y1="12" y2="12"/><circle cx="6.5" cy="16" r="0.8" fill="currentColor"/><circle cx="10.5" cy="16" r="0.8" fill="currentColor"/></svg>`,
-  volHigh: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" fill-opacity="0.22"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`,
-  volLow: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" fill-opacity="0.22"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>`,
-  volMute: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" fill-opacity="0.14"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/></svg>`,
-  repeat: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>`,
-  repeatOne: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/><path d="M11 10h1v4"/></svg>`,
+  note: `<svg class="ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.5" cy="17.5" r="3" fill="currentColor" fill-opacity="0.22"/><circle cx="17.5" cy="15.5" r="3" fill="currentColor" fill-opacity="0.22"/><path d="M9.5 17.5V5.5l11-2v12"/></svg>`,
+  noteSm: `<svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.5" cy="17.5" r="2.8" fill="currentColor" fill-opacity="0.22"/><circle cx="17.5" cy="15.5" r="2.8" fill="currentColor" fill-opacity="0.22"/><path d="M9.3 17.5V5.5l11-2v12"/></svg>`,
+  searchSm: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5" fill="currentColor" fill-opacity="0.14"/><path d="m19.5 19.5-4.1-4.1"/></svg>`,
+  shuffle: `<svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" x2="21" y1="20" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" x2="21" y1="15" y2="21"/><line x1="4" x2="9" y1="4" y2="9"/></svg>`,
+  back: `<svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m14.5 18-6-6 6-6"/></svg>`,
+  play: `<svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><polygon points="6.5 4.5 19.5 12 6.5 19.5 6.5 4.5"/></svg>`,
+  pause: `<svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><rect x="6" y="4.5" width="4" height="15" rx="1.2"/><rect x="14" y="4.5" width="4" height="15" rx="1.2"/></svg>`,
+  loading: `<svg class="ico ico-spin" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>`,
+  heart: `<svg class="ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" fill="currentColor" fill-opacity="0.14"/></svg>`,
+  heartFilled: `<svg class="ico" viewBox="0 0 24 24" width="17" height="17" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>`,
+  plus: `<svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>`,
+  close: `<svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`,
+  list: `<svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="3" height="3" rx="0.8" fill="currentColor" fill-opacity="0.28"/><rect x="3" y="10.5" width="3" height="3" rx="0.8" fill="currentColor" fill-opacity="0.28"/><rect x="3" y="16.5" width="3" height="3" rx="0.8" fill="currentColor" fill-opacity="0.28"/><path d="M9.5 6H21"/><path d="M9.5 12H21"/><path d="M9.5 18H18"/></svg>`,
+  download: `<svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="15" width="18" height="5" rx="1.5" fill="currentColor" fill-opacity="0.16"/><polyline points="7.5 9.5 12 14 16.5 9.5"/><line x1="12" x2="12" y1="14" y2="3.5"/></svg>`,
+  check: `<svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity="0.16" stroke="none"/><polyline points="20 6 9 17 4 12"/></svg>`,
+  trash: `<svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18.5 6.5v13a1.5 1.5 0 0 1-1.5 1.5H7a1.5 1.5 0 0 1-1.5-1.5v-13" fill="currentColor" fill-opacity="0.16"/><path d="M3.5 6.5h17"/><path d="M9 6.5V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2.5"/></svg>`,
+  folder: `<svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z" fill="currentColor" fill-opacity="0.18"/></svg>`,
+  hardDrive: `<svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" fill="currentColor" fill-opacity="0.18"/><line x1="22" x2="2" y1="12" y2="12"/><circle cx="6.5" cy="16" r="0.8" fill="currentColor"/><circle cx="10.5" cy="16" r="0.8" fill="currentColor"/></svg>`,
+  volHigh: `<svg class="ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" fill-opacity="0.24"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`,
+  volLow: `<svg class="ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" fill-opacity="0.24"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>`,
+  volMute: `<svg class="ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" fill-opacity="0.16"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/></svg>`,
+  repeat: `<svg class="ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>`,
+  repeatOne: `<svg class="ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/><path d="M11 10h1v4"/></svg>`,
 };
 
 function artProxyUrl(rawUrl, size = "-t300x300.") {
@@ -511,29 +558,30 @@ function updateReactiveBackdrop() {
     rawAll = rawAll / (spectrumBars.length * 100);
   }
 
-  // Fast attack on beat hits, smooth musical decay
-  smoothBass += (rawBass - smoothBass) * (rawBass > smoothBass ? 0.44 : 0.14);
-  smoothMid += (rawMid - smoothMid) * (rawMid > smoothMid ? 0.34 : 0.12);
-  smoothEnergy += (rawAll - smoothEnergy) * (rawAll > smoothEnergy ? 0.35 : 0.11);
+  // Strong kick/bass response: snappy attack, punchy decay
+  smoothBass += (rawBass - smoothBass) * (rawBass > smoothBass ? 0.62 : 0.16);
+  smoothMid += (rawMid - smoothMid) * (rawMid > smoothMid ? 0.48 : 0.14);
+  smoothEnergy += (rawAll - smoothEnergy) * (rawAll > smoothEnergy ? 0.50 : 0.13);
 
   const delta = rawBass - prevBass;
   prevBass = rawBass;
-  if (isPlaying && delta > 0.075 && rawBass > 0.24) {
-    beatPulse = Math.min(1, beatPulse + delta * 1.9);
+  if (isPlaying && delta > 0.04 && rawBass > 0.14) {
+    beatPulse = Math.min(1, beatPulse + delta * 3.4);
   } else {
-    beatPulse *= 0.84;
+    beatPulse *= 0.80;
   }
 
   if (isPlaying) {
-    colorDriftPhase += 0.012 + smoothMid * 0.032;
+    colorDriftPhase += 0.018 + smoothMid * 0.048 + beatPulse * 0.04;
   }
 
-  const scale = 1.05 + smoothBass * 0.10 + beatPulse * 0.065;
-  const bright = 0.62 + smoothEnergy * 0.28 + beatPulse * 0.16;
-  const sat = 1.42 + smoothMid * 0.42 + beatPulse * 0.22;
-  const hue = Math.sin(colorDriftPhase) * 14 + beatPulse * 6;
-  const tx = Math.sin(colorDriftPhase * 0.7) * 10;
-  const ty = Math.cos(colorDriftPhase * 0.5) * 8;
+  const scale = 1.06 + smoothBass * 0.14 + beatPulse * 0.12;
+  const bright = 0.66 + smoothEnergy * 0.42 + beatPulse * 0.30;
+  const sat = 1.48 + smoothMid * 0.52 + beatPulse * 0.35;
+  const hue = Math.sin(colorDriftPhase) * 20 + beatPulse * 10;
+  const tx = Math.sin(colorDriftPhase * 0.85) * (14 + beatPulse * 8);
+  const ty = Math.cos(colorDriftPhase * 0.65) * (12 + beatPulse * 6);
+  const energy = Math.min(1, smoothBass * 0.85 + beatPulse * 0.65);
 
   stage.style.setProperty("--bg-scale", scale.toFixed(4));
   stage.style.setProperty("--bg-bright", bright.toFixed(3));
@@ -541,7 +589,7 @@ function updateReactiveBackdrop() {
   stage.style.setProperty("--bg-hue", `${hue.toFixed(2)}deg`);
   stage.style.setProperty("--bg-tx", `${tx.toFixed(1)}px`);
   stage.style.setProperty("--bg-ty", `${ty.toFixed(1)}px`);
-  stage.style.setProperty("--bg-energy", Math.min(1, smoothBass * 0.8 + beatPulse * 0.5).toFixed(3));
+  document.documentElement.style.setProperty("--bg-energy", energy.toFixed(3));
 }
 
 function renderPlayer() {
@@ -567,7 +615,7 @@ function renderPlayer() {
     }
     document.getElementById("player-title").textContent = tr.title;
     document.getElementById("player-artist").textContent = tr.artist + (tr.is_go_plus ? " • Go+ 30s" : "");
-    document.getElementById("time-tot").textContent = fmtMs(tr.duration_ms);
+    updateTotalTimeLabel();
     const likeBtn = document.getElementById("btn-player-like");
     const isLiked = likedSet.has(tr.id);
     likeBtn.innerHTML = isLiked ? ICONS.heartFilled : ICONS.heart;
@@ -706,6 +754,7 @@ function renderTrackListRows(tracks, container, opts = {}) {
     return;
   }
   const curId = appState?.current_track?.id;
+  const statusPlaying = appState?.status === "Playing";
   const likedSet = new Set(appState?.liked_ids || []);
 
   container.innerHTML = `<div class="track-list">${tracks.map((tr, i) => {
@@ -726,7 +775,7 @@ function renderTrackListRows(tracks, container, opts = {}) {
         `;
     return `
       <div class="track-row ${opts.compact ? "compact" : ""} ${isPlaying ? "playing" : ""}" data-idx="${i}" data-tid="${tr.id}" data-is-queue="${opts.isQueue ? "1" : "0"}">
-        <span class="track-idx">${isPlaying ? "▸" : i + 1}</span>
+        <span class="track-idx">${isPlaying ? eqBarsHtml(statusPlaying) : i + 1}</span>
         ${coverHtml(tr, tr.id, "xs")}
         <div class="track-info">
           <div class="track-title" title="${escAttr(tr.title)}">${esc(tr.title)} ${tr.is_go_plus ? `<span class="badge-go">Go+ 30s</span>` : ""}${!opts.isDownloaded && isDl ? `<span class="badge-pc">${t("badge_pc")}</span>` : ""}</div>
@@ -890,6 +939,70 @@ function renderSidebarPlaylists() {
   });
 }
 
+function renderSpotifyCollection(tracks, container, cfg = {}) {
+  const list = tracks || [];
+  const arts = [];
+  const seen = new Set();
+  for (const tr of list) {
+    const u = artProxyUrl(tr?.artwork_url, "-t200x200.");
+    if (u && !seen.has(u)) {
+      seen.add(u);
+      arts.push(u);
+      if (arts.length === 4) break;
+    }
+  }
+  const mosaicHtml = arts.length >= 4
+    ? `<div class="hero-mosaic">${arts.map(u => `<img src="${escAttr(u)}" alt="" loading="lazy" />`).join("")}</div>`
+    : arts.length >= 1
+    ? `<div class="hero-mosaic single"><img src="${escAttr(arts[0])}" alt="" loading="lazy" /></div>`
+    : `<div class="hero-mosaic single"><div class="hero-mosaic-empty">${cfg.icon || ICONS.note}</div></div>`;
+
+  const heroHtml = cfg.title ? `
+    <div class="playlist-hero">
+      ${mosaicHtml}
+      <div class="hero-body">
+        <div class="hero-title">${esc(cfg.title)}</div>
+        <div class="hero-meta">${list.length} ${t("tracks_count")} • ${fmtTotalDuration(list)}</div>
+        <div class="hero-actions">
+          ${cfg.backBtnHtml || ""}
+          ${list.length ? `<button class="hero-play-btn" data-hero-play="1" title="${t("play_all")}">${ICONS.play}</button>` : ""}
+          ${list.length > 1 ? `<button class="btn-glass sm" data-hero-shuffle="1">${ICONS.shuffle}<span>${t("shuffle_play")}</span></button>` : ""}
+          ${cfg.extraBtnsHtml || ""}
+        </div>
+      </div>
+    </div>` : "";
+
+  const filterHtml = list.length > 4 ? `
+    <div class="list-filter-bar">
+      <span class="search-ico" aria-hidden="true">${ICONS.searchSm}</span>
+      <input type="text" class="list-filter-input" placeholder="${escAttr(t("filter_placeholder"))}" autocomplete="off" spellcheck="false" />
+    </div>` : "";
+
+  container.innerHTML = `${heroHtml}${filterHtml}<div class="collection-rows"></div>`;
+  const rowsHost = container.querySelector(".collection-rows");
+  renderTrackListRows(list, rowsHost, cfg.rowOpts || {});
+
+  const playBtn = container.querySelector("[data-hero-play]");
+  if (playBtn) playBtn.onclick = () => invoke("play_list", { tracks: list, startIndex: 0 });
+  const shufBtn = container.querySelector("[data-hero-shuffle]");
+  if (shufBtn) shufBtn.onclick = async () => {
+    const startIdx = Math.floor(Math.random() * list.length);
+    if (!appState?.shuffle) await invoke("toggle_shuffle");
+    await invoke("play_list", { tracks: list, startIndex: startIdx });
+  };
+
+  const filterInput = container.querySelector(".list-filter-input");
+  if (filterInput) {
+    filterInput.addEventListener("input", () => {
+      const q = filterInput.value.trim().toLowerCase();
+      const filtered = q
+        ? list.filter(tr => (tr.title || "").toLowerCase().includes(q) || (tr.artist || "").toLowerCase().includes(q))
+        : list;
+      renderTrackListRows(filtered, rowsHost, cfg.rowOpts || {});
+    });
+  }
+}
+
 function renderLibraryView() {
   const el = document.getElementById("library-content");
   document.querySelectorAll("#library-seg .seg-btn").forEach(b => {
@@ -903,53 +1016,53 @@ function renderLibraryView() {
   }
 
   if (librarySection === "likes") {
-    renderTrackListRows(libraryData.local_likes || [], el, { emptyText: t("empty_likes") });
+    renderSpotifyCollection(libraryData.local_likes || [], el, {
+      title: t("lib_likes"),
+      icon: ICONS.heartFilled,
+      rowOpts: { emptyText: t("empty_likes") },
+    });
   } else if (librarySection === "history") {
     const tracks = (libraryData.history || []).map(h => h.track);
-    renderTrackListRows(tracks, el, { emptyText: t("empty_history") });
+    renderSpotifyCollection(tracks, el, {
+      title: t("lib_history"),
+      rowOpts: { emptyText: t("empty_history") },
+    });
   } else if (librarySection === "downloaded") {
-    el.innerHTML = `
-      <div class="drilldown-bar">
-        <span class="drilldown-title">${ICONS.hardDrive}<span>${t("lib_downloaded")} (${downloadedTracks.length})</span></span>
+    renderSpotifyCollection(downloadedTracks, el, {
+      title: t("lib_downloaded"),
+      icon: ICONS.hardDrive,
+      extraBtnsHtml: `
         <button id="btn-dl-refresh" class="btn-glass sm">${t("sync")}</button>
-        <button id="btn-dl-openfolder" class="btn-glass sm">${ICONS.folder}<span>${t("open_folder")}</span></button>
-        ${downloadedTracks.length ? `<button id="btn-dl-playall" class="btn-primary sm">${t("play_all")}</button>` : ""}
-      </div>
-      <div id="lib-dl-tracks"></div>`;
-    document.getElementById("btn-dl-refresh").onclick = async () => {
+        <button id="btn-dl-openfolder" class="btn-glass sm">${ICONS.folder}<span>${t("open_folder")}</span></button>`,
+      rowOpts: { isDownloaded: true, emptyText: t("empty_downloaded") },
+    });
+    const refBtn = document.getElementById("btn-dl-refresh");
+    if (refBtn) refBtn.onclick = async () => {
       downloadedTracks = await invoke("get_downloaded_tracks");
       downloadedKeys = new Set(await invoke("get_downloaded_keys"));
       renderLibraryView();
     };
-    document.getElementById("btn-dl-openfolder").onclick = () => invoke("open_downloads_folder", { subfolder: null });
-    const playAllBtn = document.getElementById("btn-dl-playall");
-    if (playAllBtn) playAllBtn.onclick = () => invoke("play_list", { tracks: downloadedTracks, startIndex: 0 });
-    renderTrackListRows(downloadedTracks, document.getElementById("lib-dl-tracks"), {
-      isDownloaded: true,
-      emptyText: t("empty_downloaded"),
-    });
+    const fldBtn = document.getElementById("btn-dl-openfolder");
+    if (fldBtn) fldBtn.onclick = () => invoke("open_downloads_folder", { subfolder: null });
   } else {
     const pls = libraryData.local_playlists || [];
     if (openedLocalPlIdx !== null && pls[openedLocalPlIdx]) {
       const pl = pls[openedLocalPlIdx];
-      el.innerHTML = `
-        <div class="drilldown-bar">
-          <button id="btn-lib-back" class="btn-glass sm">${ICONS.back}<span>${t("back")}</span></button>
-          <span class="drilldown-title">${esc(pl.title)} (${pl.tracks.length})</span>
+      renderSpotifyCollection(pl.tracks, el, {
+        title: pl.title,
+        backBtnHtml: `<button id="btn-lib-back" class="btn-glass sm">${ICONS.back}<span>${t("back")}</span></button>`,
+        extraBtnsHtml: `
           <button id="btn-lib-dlall" class="btn-glass sm">${t("download_all")}</button>
-          <button id="btn-lib-playall" class="btn-primary sm">${t("play_all")}</button>
-          <button id="btn-lib-del" class="btn-glass sm" style="color:var(--danger)" title="Delete">${ICONS.trash}</button>
-        </div>
-        <div id="lib-pl-tracks"></div>`;
+          <button id="btn-lib-del" class="btn-glass sm" style="color:var(--danger)" title="Delete">${ICONS.trash}</button>`,
+        rowOpts: { emptyText: t("no_results") },
+      });
       document.getElementById("btn-lib-back").onclick = () => { openedLocalPlIdx = null; renderLibraryView(); };
       document.getElementById("btn-lib-dlall").onclick = () => startBatchDownload(pl.tracks, pl.title);
-      document.getElementById("btn-lib-playall").onclick = () => { if (pl.tracks.length) invoke("play_list", { tracks: pl.tracks, startIndex: 0 }); };
       document.getElementById("btn-lib-del").onclick = async () => {
         await invoke("delete_local_playlist", { playlistIdx: openedLocalPlIdx });
         openedLocalPlIdx = null;
         await refreshLibrary();
       };
-      renderTrackListRows(pl.tracks, document.getElementById("lib-pl-tracks"), { emptyText: t("no_results") });
       return;
     }
     const dlCard = `
@@ -977,7 +1090,9 @@ function renderLibraryView() {
 
 function renderQueueView() {
   const el = document.getElementById("queue-content");
-  renderTrackListRows(appState?.queue || [], el, { isQueue: true, emptyText: t("empty_queue") });
+  renderSpotifyCollection(appState?.queue || [], el, {
+    rowOpts: { isQueue: true, emptyText: t("empty_queue") },
+  });
 }
 
 function renderAccountView() {
@@ -1013,21 +1128,23 @@ function renderAccountView() {
     accDlBtn.classList.toggle("hidden", !(!openedAccountPl && accountSection === "likes" && (accountData.likes || []).length > 0));
   }
   if (openedAccountPl) {
-    el.innerHTML = `<div class="drilldown-bar">
-      <button id="btn-acc-back" class="btn-glass sm">← ${t("back")}</button>
-      <span class="drilldown-title">${esc(openedAccountPl.title)}</span>
-      <button id="btn-acc-dlall" class="btn-glass sm">${t("download_all")}</button>
-      <button id="btn-acc-playall" class="btn-primary sm">${t("play_all")}</button>
-    </div><div id="acc-pl-tracks"></div>`;
+    renderSpotifyCollection(openedAccountPl.tracks, el, {
+      title: openedAccountPl.title,
+      backBtnHtml: `<button id="btn-acc-back" class="btn-glass sm">${ICONS.back}<span>${t("back")}</span></button>`,
+      extraBtnsHtml: `<button id="btn-acc-dlall" class="btn-glass sm">${t("download_all")}</button>`,
+      rowOpts: {},
+    });
     document.getElementById("btn-acc-back").onclick = () => { openedAccountPl = null; renderAccountView(); };
     document.getElementById("btn-acc-dlall").onclick = () => startBatchDownload(openedAccountPl.tracks, openedAccountPl.title);
-    document.getElementById("btn-acc-playall").onclick = () => invoke("play_list", { tracks: openedAccountPl.tracks, startIndex: 0 });
-    renderTrackListRows(openedAccountPl.tracks, document.getElementById("acc-pl-tracks"));
     return;
   }
 
   if (accountSection === "likes") {
-    renderTrackListRows(accountData.likes || [], el, { emptyText: t("no_results") });
+    renderSpotifyCollection(accountData.likes || [], el, {
+      title: `${t("lib_likes")} — @${accountData.user.username}`,
+      icon: ICONS.heartFilled,
+      rowOpts: { emptyText: t("no_results") },
+    });
   } else {
     const pls = accountData.playlists || [];
     el.innerHTML = `<div class="card-grid">${pls.map((p, i) => `
@@ -1072,6 +1189,10 @@ function renderSettingsView() {
       <div class="seg-control">${eqPresets.map(p => `<button class="seg-btn ${c.eq_preset === p ? "active" : ""}" data-set-eq="${p}">${eqNames[p]}</button>`).join("")}</div>
     </div>
     ${toggleRow("normalize_volume", t("set_norm"), t("set_norm_desc"), c.normalize_volume)}
+    <div class="setting-card">
+      <div class="setting-info"><span class="setting-title">${t("set_crossfade")}</span><span class="setting-desc">${t("set_crossfade_desc")}</span></div>
+      <div class="seg-control">${[0, 2, 3, 5].map(s => `<button class="seg-btn ${(c.crossfade_secs || 0) === s ? "active" : ""}" data-set-xfade="${s}">${s === 0 ? t("off") : `${s}s`}</button>`).join("")}</div>
+    </div>
     ${toggleRow("visualizer_spectrum", t("set_viz"), t("set_viz_desc"), c.visualizer_spectrum)}
     ${toggleRow("skip_go_plus_previews", t("set_skip_go"), t("set_skip_go_desc"), c.skip_go_plus_previews)}
     <div class="setting-card">
@@ -1147,6 +1268,9 @@ function renderSettingsView() {
   el.querySelectorAll("[data-set-eq]").forEach(btn => {
     btn.onclick = () => invoke("update_settings", { patch: { eq_preset: btn.dataset.setEq } });
   });
+  el.querySelectorAll("[data-set-xfade]").forEach(btn => {
+    btn.onclick = () => invoke("update_settings", { patch: { crossfade_secs: Number(btn.dataset.setXfade) } });
+  });
   document.getElementById("btn-open-downloads").onclick = () => invoke("open_downloads_folder", { subfolder: null });
   document.getElementById("btn-clear-cache").onclick = async () => {
     await invoke("clear_cache");
@@ -1181,6 +1305,64 @@ function renderDrawer() {
   });
 
   const body = document.getElementById("drawer-body");
+  if (drawerTab === "now") {
+    const tr = appState?.current_track;
+    if (!tr) {
+      body.innerHTML = `<div class="empty-state"><p>${t("nothing_playing")}</p></div>`;
+      return;
+    }
+    const likedSet = new Set(appState.liked_ids || []);
+    const isLiked = likedSet.has(tr.id);
+    const isDl = isTrackDownloaded(tr);
+    const artUrl = artProxyUrl(tr.artwork_url, "-t500x500.");
+    const q = appState.queue || [];
+    const curIdx = appState.current_index ?? -1;
+    const nextIdx = (curIdx >= 0 && curIdx + 1 < q.length) ? curIdx + 1 : -1;
+    const nextTr = nextIdx >= 0 ? q[nextIdx] : null;
+    body.innerHTML = `
+      <div class="now-panel">
+        <div class="now-cover" id="now-panel-cover" title="Режим прослушивания">
+          ${artUrl ? `<img src="${escAttr(artUrl)}" alt="" />` : `<div class="hero-mosaic-empty">${ICONS.note}</div>`}
+        </div>
+        <div class="now-meta-row">
+          <div style="min-width:0;flex:1">
+            <div class="now-title">${esc(tr.title)}</div>
+            <div class="now-artist">${esc(tr.artist)}</div>
+          </div>
+          <div class="now-actions">
+            <button id="now-btn-like" class="icon-btn ${isLiked ? "liked" : ""}" title="Нравится">${isLiked ? ICONS.heartFilled : ICONS.heart}</button>
+            <button id="now-btn-save" class="icon-btn" title="${isDl ? "Saved" : "Download"}">${isDl ? ICONS.check : ICONS.download}</button>
+          </div>
+        </div>
+        ${nextTr ? `
+          <div class="now-next-card">
+            <div class="now-next-label">${t("next_in_queue")}</div>
+            <div class="now-next-row" id="now-next-play">
+              ${coverHtml(nextTr, nextTr.id, "xs")}
+              <div class="track-info">
+                <div class="track-title">${esc(nextTr.title)}</div>
+                <div class="track-artist">${esc(nextTr.artist)}</div>
+              </div>
+              <span class="track-dur">${fmtMs(nextTr.duration_ms)}</span>
+            </div>
+          </div>` : ""}
+      </div>`;
+    document.getElementById("now-panel-cover").onclick = () => {
+      if (window.innerWidth > 768) {
+        document.body.classList.add("focus-mode");
+        renderPlayer();
+      }
+    };
+    document.getElementById("now-btn-like").onclick = () => invoke("toggle_like", { track: tr });
+    document.getElementById("now-btn-save").onclick = () => {
+      showToast(`${t("downloading_label")}: ${tr.title}`);
+      invoke("export_track", { track: tr }).then(() => refreshDownloaded()).catch(err => showToast(String(err)));
+    };
+    const nextRow = document.getElementById("now-next-play");
+    if (nextRow) nextRow.onclick = () => invoke("play_queue_index", { index: nextIdx });
+    return;
+  }
+
   if (drawerTab === "queue") {
     renderTrackListRows(appState?.queue || [], body, { isQueue: true, compact: true, emptyText: t("empty_queue") });
     return;
@@ -1301,9 +1483,9 @@ function drawVisualizer() {
   const shownMs = isDraggingSeek ? dragPreviewMs : currentPosMs;
   const progress = dur > 0 ? Math.min(1, Math.max(0, shownMs / dur)) : 0;
 
-  const accentGrad = ctx.createLinearGradient(0, 0, 0, h);
-  accentGrad.addColorStop(0, "#f8984c");
-  accentGrad.addColorStop(1, "#e25d22");
+  const accentGrad = ctx.createLinearGradient(0, 0, w, 0);
+  accentGrad.addColorStop(0, "#2dd4bf");
+  accentGrad.addColorStop(1, "#06b6d4");
 
   if (appState.config.visualizer_spectrum) {
     // 32-band real-time FFT spectrum
@@ -1355,7 +1537,7 @@ function drawVisualizer() {
 
     ctx.fillStyle = played ? accentGrad : "rgba(255,255,255,0.20)";
     ctx.fillRect(x, midY - topH, barW, topH);
-    ctx.fillStyle = played ? "rgba(240,113,53,0.34)" : "rgba(255,255,255,0.08)";
+    ctx.fillStyle = played ? "rgba(45,212,191,0.34)" : "rgba(255,255,255,0.08)";
     ctx.fillRect(x, midY + 1 * dpr, barW, botH);
   }
 
@@ -1820,6 +2002,12 @@ function initEvents() {
     else if (code === "KeyU") openUrlModal();
   });
 
+  document.getElementById("time-tot").onclick = () => {
+    showRemainingTime = !showRemainingTime;
+    localStorage.setItem("cp_remaining_time", showRemainingTime ? "1" : "0");
+    updateTotalTimeLabel();
+  };
+
   window.addEventListener("resize", drawVisualizer);
 }
 
@@ -1835,12 +2023,12 @@ function patchPlayingAndLikedInPlace() {
     const active = tid === curId;
     card.classList.toggle("playing", active);
     const fab = card.querySelector(".card-play-fab");
-    if (fab) fab.textContent = active && isPlaying ? "❚❚" : "▶";
+    if (fab) fab.innerHTML = active && isPlaying ? ICONS.pause : ICONS.play;
     const lb = card.querySelector('[data-act="like"]');
     if (lb) {
       const lk = likedSet.has(tid);
       lb.classList.toggle("liked", lk);
-      lb.textContent = lk ? "♥" : "♡";
+      lb.innerHTML = lk ? ICONS.heartFilled : ICONS.heart;
     }
   });
 
@@ -1852,12 +2040,12 @@ function patchPlayingAndLikedInPlace() {
       : tid === curId;
     row.classList.toggle("playing", active);
     const idxEl = row.querySelector(".track-idx");
-    if (idxEl) idxEl.textContent = active ? "▶" : String(Number(row.dataset.idx) + 1);
+    if (idxEl) idxEl.innerHTML = active ? eqBarsHtml(isPlaying) : String(Number(row.dataset.idx) + 1);
     const lb = row.querySelector('[data-act="like"]');
     if (lb) {
       const lk = likedSet.has(tid);
       lb.classList.toggle("liked", lk);
-      lb.textContent = lk ? "♥" : "♡";
+      lb.innerHTML = lk ? ICONS.heartFilled : ICONS.heart;
     }
   });
 }
@@ -1897,6 +2085,7 @@ async function boot() {
 
     if (drawerOpen) {
       if (drawerTab === "queue" && prevQueueLen !== appState.queue.length) renderDrawer();
+      else if (drawerTab === "now") renderDrawer();
       else if (drawerTab === "lyrics" && prevTrackId !== appState?.current_track?.id) renderDrawer();
     }
     if (prevTrackId !== appState?.current_track?.id) {
@@ -1913,6 +2102,7 @@ async function boot() {
     if (!isDraggingSeek) {
       currentPosMs = p.position_ms || 0;
       document.getElementById("time-cur").textContent = fmtMs(currentPosMs);
+      if (showRemainingTime) updateTotalTimeLabel();
     }
     drawVisualizer();
     updateReactiveBackdrop();

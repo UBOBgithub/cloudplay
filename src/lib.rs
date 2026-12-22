@@ -278,6 +278,7 @@ struct SettingsPatch {
     language: Option<String>,
     proxy: Option<String>,
     oauth_token: Option<String>,
+    crossfade_secs: Option<u8>,
     hotkeys: Option<std::collections::HashMap<String, String>>,
 }
 
@@ -1074,6 +1075,9 @@ async fn update_settings(
         if let Some(v) = patch.close_to_tray {
             cfg.close_to_tray = v;
         }
+        if let Some(v) = patch.crossfade_secs {
+            cfg.crossfade_secs = v.min(10);
+        }
         if let Some(v) = patch.dpi_bypass {
             if cfg.dpi_bypass != v {
                 cfg.dpi_bypass = v;
@@ -1664,6 +1668,7 @@ pub fn run() {
             rt_handle.spawn(async move {
                 let mut tick = tokio::time::interval(Duration::from_millis(33));
                 let mut last_integ_sync = Instant::now();
+                let mut last_xfade_gain: f32 = 1.0;
 
                 loop {
                     tokio::select! {
@@ -1824,6 +1829,35 @@ pub fn run() {
                                         }
                                     }
                                 }
+                            }
+
+                            // Smooth crossfade envelope (fade-in at start, fade-out at tail)
+                            let (xfade_secs, base_vol) = {
+                                let c = st_bg.config.lock().unwrap();
+                                (c.crossfade_secs, c.volume)
+                            };
+                            if xfade_secs > 0 && status == PlaybackStatus::Playing {
+                                if let Some(ref cur) = cur_track {
+                                    let xfade_ms = (xfade_secs as u64) * 1000;
+                                    if cur.duration_ms > xfade_ms * 2 + 2000 {
+                                        let pos = st_bg.audio.current_position_ms();
+                                        let gain = if pos < xfade_ms {
+                                            0.10 + 0.90 * (pos as f32 / xfade_ms as f32)
+                                        } else if pos + xfade_ms > cur.duration_ms {
+                                            let rem = cur.duration_ms.saturating_sub(pos);
+                                            (rem as f32 / xfade_ms as f32).clamp(0.06, 1.0)
+                                        } else {
+                                            1.0
+                                        };
+                                        if (gain - last_xfade_gain).abs() > 0.015 {
+                                            last_xfade_gain = gain;
+                                            st_bg.audio.set_volume(base_vol * gain);
+                                        }
+                                    }
+                                }
+                            } else if (last_xfade_gain - 1.0).abs() > 0.015 {
+                                last_xfade_gain = 1.0;
+                                st_bg.audio.set_volume(base_vol);
                             }
 
                             // Only emit 30fps tick to WebView when visible & playing/paused (~0% CPU in tray!)
