@@ -473,6 +473,132 @@ function applyI18n() {
   });
 }
 
+// ── Adaptive Cover-Art Dynamic Palette Engine ────────────────────────────────
+let vizColorStart = "#2dd4bf";
+let vizColorEnd = "#06b6d4";
+let vizColorReflect = "rgba(45, 212, 191, 0.34)";
+
+function hslToRgb(h, s, l) {
+  h = ((h % 360) + 360) % 360;
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = l - c / 2;
+  let r = 0, g = 0, b = 0;
+  if (h < 60) [r, g, b] = [c, x, 0];
+  else if (h < 120) [r, g, b] = [x, c, 0];
+  else if (h < 180) [r, g, b] = [0, c, x];
+  else if (h < 240) [r, g, b] = [0, x, c];
+  else if (h < 300) [r, g, b] = [x, 0, c];
+  else [r, g, b] = [c, 0, x];
+  return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
+}
+
+function rgbToHex(r, g, b) {
+  return "#" + [r, g, b].map(v => v.toString(16).padStart(2, "0")).join("");
+}
+
+function contrastInk(r, g, b) {
+  const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  return lum > 0.52 ? "#071014" : "#ffffff";
+}
+
+function applyAccentTheme(rgb1, rgb2, accentRgb) {
+  const root = document.documentElement.style;
+  const hex1 = rgbToHex(...rgb1);
+  const hex2 = rgbToHex(...rgb2);
+  const hexMain = rgbToHex(...accentRgb);
+  const ink = contrastInk(
+    Math.round((rgb1[0] + rgb2[0]) / 2),
+    Math.round((rgb1[1] + rgb2[1]) / 2),
+    Math.round((rgb1[2] + rgb2[2]) / 2)
+  );
+  root.setProperty("--accent", hexMain);
+  root.setProperty("--accent-bright", hex1);
+  root.setProperty("--accent-cyan", hex2);
+  root.setProperty("--accent-hover", hex2);
+  root.setProperty("--accent-ink", ink);
+  root.setProperty("--accent-rgb", `${rgb1[0]}, ${rgb1[1]}, ${rgb1[2]}`);
+  root.setProperty("--accent-rgb-2", `${rgb2[0]}, ${rgb2[1]}, ${rgb2[2]}`);
+  root.setProperty("--accent-grad", `linear-gradient(135deg, ${hex1} 0%, ${hex2} 100%)`);
+  vizColorStart = hex1;
+  vizColorEnd = hex2;
+  vizColorReflect = `rgba(${rgb1[0]}, ${rgb1[1]}, ${rgb1[2]}, 0.34)`;
+}
+
+function applyDefaultTheme() {
+  applyAccentTheme([45, 212, 191], [6, 182, 212], [20, 184, 166]);
+}
+
+function applyMonochromeTheme() {
+  applyAccentTheme([228, 232, 238], [156, 168, 184], [206, 214, 224]);
+}
+
+function extractAndApplyCoverTheme(img) {
+  try {
+    const cv = document.createElement("canvas");
+    cv.width = 32;
+    cv.height = 32;
+    const ctx = cv.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, 32, 32);
+    const data = ctx.getImageData(0, 0, 32, 32).data;
+
+    const BINS = 24;
+    const weights = new Float32Array(BINS);
+    const hueSum = new Float32Array(BINS);
+    const satSum = new Float32Array(BINS);
+    let vibrantCount = 0;
+
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] < 180) continue;
+      const r = data[i] / 255, g = data[i + 1] / 255, b = data[i + 2] / 255;
+      const max = Math.max(r, g, b), min = Math.min(r, g, b);
+      const l = (max + min) / 2;
+      const d = max - min;
+      if (d < 0.04 || l < 0.10 || l > 0.92) continue;
+      const s = d / (1 - Math.abs(2 * l - 1));
+      if (s < 0.22) continue;
+
+      let h = 0;
+      if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+      else if (max === g) h = ((b - r) / d + 2) * 60;
+      else h = ((r - g) / d + 4) * 60;
+
+      const bin = Math.floor(h / (360 / BINS)) % BINS;
+      const w = Math.pow(s, 1.65) * (1 - Math.abs(l - 0.50) * 1.15);
+      if (w > 0) {
+        weights[bin] += w;
+        hueSum[bin] += h * w;
+        satSum[bin] += s * w;
+        vibrantCount++;
+      }
+    }
+
+    if (vibrantCount < 18) {
+      applyMonochromeTheme();
+      return;
+    }
+
+    let bestBin = 0;
+    for (let i = 1; i < BINS; i++) {
+      if (weights[i] > weights[bestBin]) bestBin = i;
+    }
+    const wBest = weights[bestBin];
+    if (wBest <= 0.001) {
+      applyMonochromeTheme();
+      return;
+    }
+
+    const domHue = hueSum[bestBin] / wBest;
+    const domSat = Math.min(0.92, Math.max(0.68, satSum[bestBin] / wBest));
+    const rgbBright = hslToRgb(domHue + 10, Math.min(0.95, domSat + 0.05), 0.60);
+    const rgbDeep = hslToRgb(domHue - 14, domSat, 0.48);
+    const rgbMain = hslToRgb(domHue, domSat, 0.54);
+    applyAccentTheme(rgbBright, rgbDeep, rgbMain);
+  } catch (_) {
+    applyDefaultTheme();
+  }
+}
+
 // ── Dual-Layer Crossfading & Audio-Reactive Blurred Backdrop ─────────────────
 let activeBgSlot = "a";
 let lastBgTrackId = null;
@@ -519,23 +645,28 @@ function updateBackdrop(track) {
   lastBgTrackId = tid;
 
   if (!track) {
-    swapBgLayer("radial-gradient(65% 65% at 25% 25%, oklch(0.28 0.05 44) 0%, oklch(0.13 0.005 60) 100%)", false);
+    swapBgLayer("radial-gradient(65% 65% at 24% 24%, rgba(20, 184, 166, 0.45) 0%, rgba(6, 182, 212, 0.25) 45%, #0c1014 100%)", false);
+    applyDefaultTheme();
     return;
   }
   if (!track.artwork_url) {
     swapBgLayer(seededTrackBackdrop(track), false);
+    applyDefaultTheme();
     return;
   }
   const hi = artProxyUrl(track.artwork_url, "-t500x500.");
   const img = new Image();
+  img.crossOrigin = "anonymous";
   img.onload = () => {
     if ((appState?.current_track?.id || appState?.current_track?.title) === tid) {
       swapBgLayer(hi, true);
+      extractAndApplyCoverTheme(img);
     }
   };
   img.onerror = () => {
     if ((appState?.current_track?.id || appState?.current_track?.title) === tid) {
       swapBgLayer(seededTrackBackdrop(track), false);
+      applyDefaultTheme();
     }
   };
   img.src = hi;
@@ -1484,8 +1615,8 @@ function drawVisualizer() {
   const progress = dur > 0 ? Math.min(1, Math.max(0, shownMs / dur)) : 0;
 
   const accentGrad = ctx.createLinearGradient(0, 0, w, 0);
-  accentGrad.addColorStop(0, "#2dd4bf");
-  accentGrad.addColorStop(1, "#06b6d4");
+  accentGrad.addColorStop(0, vizColorStart);
+  accentGrad.addColorStop(1, vizColorEnd);
 
   if (appState.config.visualizer_spectrum) {
     // 32-band real-time FFT spectrum
@@ -1537,7 +1668,7 @@ function drawVisualizer() {
 
     ctx.fillStyle = played ? accentGrad : "rgba(255,255,255,0.20)";
     ctx.fillRect(x, midY - topH, barW, topH);
-    ctx.fillStyle = played ? "rgba(45,212,191,0.34)" : "rgba(255,255,255,0.08)";
+    ctx.fillStyle = played ? vizColorReflect : "rgba(255,255,255,0.08)";
     ctx.fillRect(x, midY + 1 * dpr, barW, botH);
   }
 
