@@ -241,9 +241,11 @@ let toastTimer = null;
 // Unified monochrome SVG icon set (1.75px stroke)
 const ICONS = {
   note: `<svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`,
+  noteSm: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`,
+  back: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>`,
   play: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>`,
   pause: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>`,
-  loading: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>`,
+  loading: `<svg class="ico ico-spin" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>`,
   heart: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>`,
   heartFilled: `<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="currentColor" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>`,
   plus: `<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>`,
@@ -772,8 +774,8 @@ function renderSidebarPlaylists() {
     </div>`;
   el.innerHTML = dlItem + pls.map((p, i) => `
     <div class="pl-item" data-idx="${i}">
-      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">♫ ${esc(p.title)}</span>
-      <span style="font-size:11px;opacity:.6">${p.tracks.length}</span>
+      <span class="pl-item-label">${ICONS.noteSm}<span>${esc(p.title)}</span></span>
+      <span class="pl-item-count">${p.tracks.length}</span>
     </div>
   `).join("");
   const dlEl = el.querySelector("[data-sys-dl]");
@@ -831,11 +833,11 @@ function renderLibraryView() {
       const pl = pls[openedLocalPlIdx];
       el.innerHTML = `
         <div class="drilldown-bar">
-          <button id="btn-lib-back" class="btn-glass sm">← ${t("back")}</button>
+          <button id="btn-lib-back" class="btn-glass sm">${ICONS.back}<span>${t("back")}</span></button>
           <span class="drilldown-title">${esc(pl.title)} (${pl.tracks.length})</span>
           <button id="btn-lib-dlall" class="btn-glass sm">${t("download_all")}</button>
           <button id="btn-lib-playall" class="btn-primary sm">${t("play_all")}</button>
-          <button id="btn-lib-del" class="btn-glass sm" style="color:var(--danger)">✕</button>
+          <button id="btn-lib-del" class="btn-glass sm" style="color:var(--danger)" title="Delete">${ICONS.trash}</button>
         </div>
         <div id="lib-pl-tracks"></div>`;
       document.getElementById("btn-lib-back").onclick = () => { openedLocalPlIdx = null; renderLibraryView(); };
@@ -1122,7 +1124,7 @@ function renderDrawer() {
     updateActiveLyricLine();
   } else {
     body.innerHTML = `<div class="lyrics-container">${(d.plain || []).map(l =>
-      `<div class="lyric-line" style="color:rgba(255,255,255,0.78);cursor:default">${esc(l || " ")}</div>`
+      `<div class="lyric-line plain">${esc(l || " ")}</div>`
     ).join("")}</div>`;
   }
 }
@@ -1198,6 +1200,10 @@ function drawVisualizer() {
   const shownMs = isDraggingSeek ? dragPreviewMs : currentPosMs;
   const progress = dur > 0 ? Math.min(1, Math.max(0, shownMs / dur)) : 0;
 
+  const accentGrad = ctx.createLinearGradient(0, 0, 0, h);
+  accentGrad.addColorStop(0, "#f8984c");
+  accentGrad.addColorStop(1, "#e25d22");
+
   if (appState.config.visualizer_spectrum) {
     // 32-band real-time FFT spectrum
     const bars = spectrumBars;
@@ -1209,7 +1215,7 @@ function drawVisualizer() {
       const lvl = Math.max(4, bars[i] || 0) / 100;
       const bh = Math.max(3 * dpr, lvl * (h - 2 * dpr));
       const x = i * (barW + gap);
-      ctx.fillStyle = ratio <= progress ? "#f97316" : "rgba(255,255,255,0.22)";
+      ctx.fillStyle = ratio <= progress ? accentGrad : "rgba(255,255,255,0.18)";
       ctx.beginPath();
       ctx.roundRect(x, h - bh, barW, bh, 1.5 * dpr);
       ctx.fill();
@@ -1222,11 +1228,11 @@ function drawVisualizer() {
   if (peaks.length === 0) {
     const cy = h / 2;
     const th = 3 * dpr;
-    ctx.fillStyle = "rgba(255,255,255,0.16)";
+    ctx.fillStyle = "rgba(255,255,255,0.14)";
     ctx.beginPath();
     ctx.roundRect(0, cy - th / 2, w, th, th / 2);
     ctx.fill();
-    ctx.fillStyle = "#f97316";
+    ctx.fillStyle = accentGrad;
     ctx.beginPath();
     ctx.roundRect(0, cy - th / 2, w * progress, th, th / 2);
     ctx.fill();
@@ -1246,10 +1252,16 @@ function drawVisualizer() {
     const x = i * (barW + gap);
     const played = (i / barsCount) <= progress;
 
-    ctx.fillStyle = played ? "#f97316" : "rgba(255,255,255,0.22)";
+    ctx.fillStyle = played ? accentGrad : "rgba(255,255,255,0.20)";
     ctx.fillRect(x, midY - topH, barW, topH);
-    ctx.fillStyle = played ? "rgba(249,115,22,0.4)" : "rgba(255,255,255,0.1)";
+    ctx.fillStyle = played ? "rgba(240,113,53,0.34)" : "rgba(255,255,255,0.08)";
     ctx.fillRect(x, midY + 1 * dpr, barW, botH);
+  }
+
+  if (dur > 0 && progress > 0 && progress < 1) {
+    const px = Math.round(w * progress);
+    ctx.fillStyle = "rgba(255,255,255,0.88)";
+    ctx.fillRect(px - dpr * 0.75, 1 * dpr, 1.5 * dpr, h - 2 * dpr);
   }
 }
 
