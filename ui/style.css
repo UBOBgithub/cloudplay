@@ -1477,7 +1477,36 @@ input:disabled {
 
 .setting-input:focus {
   border-color: var(--accent-border);
-  box-shadow: 0 0 0 3px oklch(0.70 0.175 44 / 0.12);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.setting-select {
+  width: 240px;
+  max-width: 260px;
+  padding: 6px 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border);
+  background: oklch(0.13 0.004 210 / 0.94);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  outline: none;
+  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.setting-select:hover {
+  border-color: var(--border-strong);
+}
+
+.setting-select:focus {
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.setting-select option {
+  background: #14181e;
+  color: #f2f4f7;
 }
 
 .hotkeys-card {

@@ -29,7 +29,8 @@ pub enum AudioEvent {
 }
 
 pub struct AudioEngine {
-    output: AudioOutput,
+    output: std::sync::RwLock<AudioOutput>,
+    dsp: DspShared,
     prod: Arc<std::sync::Mutex<Option<HeapProd<f32>>>>,
     stop_flag: Arc<AtomicBool>,
     seek_request_ms: Arc<AtomicI64>,
@@ -45,13 +46,15 @@ impl AudioEngine {
         initial_volume: f32,
         eq_preset: EqPreset,
         normalize: bool,
+        initial_device: Option<&str>,
         temp_dir: PathBuf,
         event_tx: mpsc::UnboundedSender<AudioEvent>,
     ) -> Result<Self> {
         let dsp = DspShared::new(eq_preset, normalize);
-        let (output, prod) = AudioOutput::open(initial_volume, dsp)?;
+        let (output, prod) = AudioOutput::open(initial_volume, dsp.clone(), initial_device)?;
         Ok(Self {
-            output,
+            output: std::sync::RwLock::new(output),
+            dsp,
             prod: Arc::new(std::sync::Mutex::new(Some(prod))),
             stop_flag: Arc::new(AtomicBool::new(false)),
             seek_request_ms: Arc::new(AtomicI64::new(-1)),
@@ -63,31 +66,52 @@ impl AudioEngine {
         })
     }
 
+    pub fn switch_output_device(&self, device_name: Option<&str>, volume: f32) -> Result<()> {
+        self.stop();
+        // Wait briefly for any active decoder thread to return the old ringbuf producer
+        let mut old_prod = None;
+        for _ in 0..80 {
+            if let Some(p) = self.prod.lock().unwrap().take() {
+                old_prod = Some(p);
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let (new_output, new_prod) = AudioOutput::open(volume, self.dsp.clone(), device_name)?;
+        {
+            let mut out_guard = self.output.write().unwrap();
+            *out_guard = new_output;
+        }
+        drop(old_prod);
+        *self.prod.lock().unwrap() = Some(new_prod);
+        Ok(())
+    }
+
     pub fn set_volume(&self, vol: f32) {
-        self.output.set_volume(vol);
+        self.output.read().unwrap().set_volume(vol);
     }
 
     pub fn set_eq_preset(&self, preset: EqPreset) {
-        self.output.dsp.set_preset(preset);
+        self.dsp.set_preset(preset);
     }
 
     pub fn set_normalize(&self, enabled: bool) {
-        self.output.dsp.set_normalize(enabled);
+        self.dsp.set_normalize(enabled);
     }
 
     pub fn snapshot_spectrum(&self) -> [u8; SPECTRUM_BANDS] {
-        self.output.dsp.snapshot_spectrum()
+        self.dsp.snapshot_spectrum()
     }
 
     pub fn pause(&self) {
-        self.output.set_paused(true);
+        self.output.read().unwrap().set_paused(true);
         let _ = self
             .event_tx
             .send(AudioEvent::StatusChanged(PlaybackStatus::Paused));
     }
 
     pub fn resume(&self) {
-        self.output.set_paused(false);
+        self.output.read().unwrap().set_paused(false);
         let _ = self
             .event_tx
             .send(AudioEvent::StatusChanged(PlaybackStatus::Playing));
@@ -100,9 +124,10 @@ impl AudioEngine {
 
     pub fn current_position_ms(&self) -> u64 {
         let base = self.base_position_ms.load(Ordering::Relaxed);
-        let samples = self.output.samples_played.load(Ordering::Relaxed);
-        let frames = samples / (self.output.channels.max(1) as u64);
-        let delta_ms = (frames * 1000) / (self.output.sample_rate.max(1) as u64);
+        let out = self.output.read().unwrap();
+        let samples = out.samples_played.load(Ordering::Relaxed);
+        let frames = samples / (out.channels.max(1) as u64);
+        let delta_ms = (frames * 1000) / (out.sample_rate.max(1) as u64);
         base + delta_ms
     }
 
@@ -111,9 +136,10 @@ impl AudioEngine {
         if let Some(dl) = self.active_download.lock().unwrap().take() {
             dl.cancel();
         }
-        self.output.request_clear();
-        self.output.set_paused(false);
-        self.output.dsp.clear_spectrum();
+        let out = self.output.read().unwrap();
+        out.request_clear();
+        out.set_paused(false);
+        self.dsp.clear_spectrum();
     }
 
     /// Pre-buffers the next track in the background into AudioCache so transitions are instant.
@@ -201,11 +227,16 @@ impl AudioEngine {
         let engine_stop = self.stop_flag.clone();
         let seek_req = self.seek_request_ms.clone();
         let base_pos = self.base_position_ms.clone();
-        let samples_played = self.output.samples_played.clone();
-        let clear_flag = self.output.clear_flag.clone();
-        let paused_flag = self.output.paused.clone();
-        let dst_rate = self.output.sample_rate;
-        let dst_ch = self.output.channels;
+        let (samples_played, clear_flag, paused_flag, dst_rate, dst_ch) = {
+            let out = self.output.read().unwrap();
+            (
+                out.samples_played.clone(),
+                out.clear_flag.clone(),
+                out.paused.clone(),
+                out.sample_rate,
+                out.channels,
+            )
+        };
         let event_tx = self.event_tx.clone();
         let active_dl = self.active_download.clone();
         let temp_dir = self.temp_dir.clone();

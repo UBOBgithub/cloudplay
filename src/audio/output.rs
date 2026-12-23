@@ -19,13 +19,44 @@ pub struct AudioOutput {
     pub dsp: DspShared,
 }
 
+/// Lists available OS audio output device names (empty on Android).
+pub fn list_output_devices() -> Vec<String> {
+    #[cfg(target_os = "android")]
+    {
+        Vec::new()
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let host = cpal::default_host();
+        let mut names = Vec::new();
+        if let Ok(devs) = host.output_devices() {
+            for dev in devs {
+                if let Ok(name) = dev.name() {
+                    let trimmed = name.trim().to_string();
+                    if !trimmed.is_empty() && !names.contains(&trimmed) {
+                        names.push(trimmed);
+                    }
+                }
+            }
+        }
+        names
+    }
+}
+
 impl AudioOutput {
-    /// Opens the default OS audio output device on a dedicated keeper thread so `AudioOutput` is `Send + Sync`.
-    pub fn open(initial_volume: f32, dsp: DspShared) -> Result<(Self, HeapProd<f32>)> {
+    /// Opens the requested (or default OS) audio output device on a dedicated keeper thread so `AudioOutput` is `Send + Sync`.
+    pub fn open(
+        initial_volume: f32,
+        dsp: DspShared,
+        device_name: Option<&str>,
+    ) -> Result<(Self, HeapProd<f32>)> {
         let volume = Arc::new(AtomicU32::new(initial_volume.clamp(0.0, 1.0).to_bits()));
         let paused = Arc::new(AtomicBool::new(false));
         let samples_played = Arc::new(AtomicU64::new(0));
         let clear_flag = Arc::new(AtomicBool::new(false));
+        let wanted_name = device_name
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
 
         let (init_tx, init_rx) = std::sync::mpsc::channel::<Result<(u32, u16, HeapProd<f32>)>>();
         let (keepalive_tx, keepalive_rx) = std::sync::mpsc::channel::<()>();
@@ -39,9 +70,22 @@ impl AudioOutput {
         std::thread::spawn(move || {
             let setup = (|| -> Result<(Stream, u32, u16, HeapProd<f32>)> {
                 let host = cpal::default_host();
-                let device = host
-                    .default_output_device()
+                #[cfg(not(target_os = "android"))]
+                let device = wanted_name
+                    .as_deref()
+                    .and_then(|target| {
+                        host.output_devices().ok().and_then(|mut devs| {
+                            devs.find(|d| d.name().ok().as_deref().map(str::trim) == Some(target))
+                        })
+                    })
+                    .or_else(|| host.default_output_device())
                     .ok_or_else(|| anyhow!("No audio output device found"))?;
+                #[cfg(target_os = "android")]
+                let device = {
+                    let _ = wanted_name;
+                    host.default_output_device()
+                        .ok_or_else(|| anyhow!("No audio output device found"))?
+                };
 
                 #[cfg(not(target_os = "android"))]
                 let (stream, sample_rate, channels, prod) = {

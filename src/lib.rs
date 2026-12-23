@@ -279,6 +279,7 @@ struct SettingsPatch {
     proxy: Option<String>,
     oauth_token: Option<String>,
     crossfade_secs: Option<u8>,
+    output_device: Option<String>,
     hotkeys: Option<std::collections::HashMap<String, String>>,
 }
 
@@ -1137,12 +1138,46 @@ async fn update_settings(
                 reconnect = true;
             }
         }
+        let mut output_changed = false;
+        if let Some(dev) = patch.output_device {
+            let clean = if dev.trim().is_empty() {
+                None
+            } else {
+                Some(dev.trim().to_string())
+            };
+            if cfg.output_device != clean {
+                cfg.output_device = clean;
+                output_changed = true;
+            }
+        }
         if let Some(hk) = patch.hotkeys {
             cfg.hotkeys = hk;
         }
         let _ = cfg.save(&state.paths);
-        cfg.clone()
+        (cfg.clone(), output_changed)
     };
+    let (updated, output_changed) = updated;
+
+    if output_changed {
+        let (was_active, cur_idx, resume_pos) = {
+            let pb = state.playback.lock().unwrap();
+            let active = pb.status == PlaybackStatus::Playing || pb.status == PlaybackStatus::Paused;
+            let pos = if active { state.audio.current_position_ms() } else { 0 };
+            (active, pb.current_index, pos)
+        };
+        state
+            .audio
+            .switch_output_device(updated.output_device.as_deref(), updated.volume)
+            .map_err(|e| format!("Audio device error: {}", e))?;
+        if was_active {
+            if let Some(idx) = cur_idx {
+                state.play_queue_idx(&app, idx);
+                if resume_pos > 1500 {
+                    state.audio.seek_ms(resume_pos);
+                }
+            }
+        }
+    }
 
     if reconnect {
         if let Ok(new_client) = SoundCloudClient::connect_smart(&updated, false).await {
@@ -1160,6 +1195,11 @@ async fn update_settings(
 
     state.emit_state(&app);
     Ok(updated)
+}
+
+#[tauri::command]
+fn list_audio_devices() -> Vec<String> {
+    crate::audio::output::list_output_devices()
 }
 
 #[tauri::command]
@@ -1503,6 +1543,7 @@ pub fn run() {
             config.volume,
             config.eq_preset,
             config.normalize_volume,
+            config.output_device.as_deref(),
             paths.cache_dir.clone(),
             audio_tx,
         )?;
@@ -1983,6 +2024,7 @@ pub fn run() {
             get_downloaded_keys,
             delete_downloaded_track,
             update_settings,
+            list_audio_devices,
             clear_cache,
             toggle_mini_player,
             reconnect,

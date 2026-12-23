@@ -72,6 +72,8 @@ pub struct AppConfig {
     pub show_waveform: bool,
     /// Smooth crossfade duration in seconds (0 = off, 2..5 = fade-out/fade-in).
     pub crossfade_secs: u8,
+    /// Optional preferred audio output device name (None = system default).
+    pub output_device: Option<String>,
     /// Customizable keyboard shortcuts (action -> KeyboardEvent.code).
     #[serde(default = "default_hotkeys")]
     pub hotkeys: HashMap<String, String>,
@@ -99,6 +101,7 @@ impl Default for AppConfig {
             show_cover_art: true,
             show_waveform: true,
             crossfade_secs: 0,
+            output_device: None,
             hotkeys: default_hotkeys(),
         }
     }

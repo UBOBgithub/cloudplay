@@ -111,6 +111,9 @@ const I18N = {
     shuffle_play: "Вперемешку",
     set_crossfade: "Плавный переход (Crossfade)",
     set_crossfade_desc: "Плавное затухание в конце и нарастание в начале трека",
+    set_output: "Устройство вывода звука",
+    set_output_desc: "Наушники, колонки или ЦАП (переключается сразу)",
+    output_default: "По умолчанию (система)",
     off: "Выкл",
     dur_h: "ч",
     dur_m: "мин",
@@ -223,6 +226,9 @@ const I18N = {
     shuffle_play: "Shuffle",
     set_crossfade: "Crossfade",
     set_crossfade_desc: "Smooth fade-out at track end and fade-in on next track",
+    set_output: "Audio output device",
+    set_output_desc: "Headphones, speakers, or DAC (switches live)",
+    output_default: "System default",
     off: "Off",
     dur_h: "h",
     dur_m: "m",
@@ -1327,6 +1333,16 @@ function renderSettingsView() {
     ${toggleRow("close_to_tray", t("set_tray"), t("set_tray_desc"), c.close_to_tray)}
     ${toggleRow("autoplay_related", t("set_autoplay"), t("set_autoplay_desc"), c.autoplay_related)}
     <div class="setting-card">
+      <div class="setting-info"><span class="setting-title">${t("set_output")}</span><span class="setting-desc">${t("set_output_desc")}</span></div>
+      <div style="display:flex;align-items:center;gap:6px">
+        <select id="sel-output-device" class="setting-select">
+          <option value="">${t("output_default")}</option>
+          ${c.output_device ? `<option value="${escAttr(c.output_device)}" selected>${esc(c.output_device)}</option>` : ""}
+        </select>
+        <button id="btn-refresh-audio" class="btn-glass sm" title="${t("sync")}">${t("sync")}</button>
+      </div>
+    </div>
+    <div class="setting-card">
       <div class="setting-info"><span class="setting-title">${t("set_eq")}</span><span class="setting-desc">${t("set_eq_desc")}</span></div>
       <div class="seg-control">${eqPresets.map(p => `<button class="seg-btn ${c.eq_preset === p ? "active" : ""}" data-set-eq="${p}">${eqNames[p]}</button>`).join("")}</div>
     </div>
@@ -1413,6 +1429,38 @@ function renderSettingsView() {
   el.querySelectorAll("[data-set-xfade]").forEach(btn => {
     btn.onclick = () => invoke("update_settings", { patch: { crossfade_secs: Number(btn.dataset.setXfade) } });
   });
+  const selOut = document.getElementById("sel-output-device");
+  const loadAudioDevs = async () => {
+    if (!selOut) return;
+    try {
+      const devs = (await invoke("list_audio_devices")) || [];
+      const cur = appState?.config?.output_device || "";
+      const opts = [`<option value="">${t("output_default")}</option>`];
+      const seen = new Set([""]);
+      for (const d of devs) {
+        if (seen.has(d)) continue;
+        seen.add(d);
+        opts.push(`<option value="${escAttr(d)}" ${d === cur ? "selected" : ""}>${esc(d)}</option>`);
+      }
+      if (cur && !seen.has(cur)) {
+        opts.push(`<option value="${escAttr(cur)}" selected>${esc(cur)}</option>`);
+      }
+      selOut.innerHTML = opts.join("");
+    } catch (_) {}
+  };
+  loadAudioDevs();
+  if (selOut) {
+    selOut.onchange = async () => {
+      try {
+        await invoke("update_settings", { patch: { output_device: selOut.value } });
+        showToast(selOut.value || t("output_default"));
+      } catch (err) {
+        showToast(String(err));
+      }
+    };
+  }
+  const btnRefAudio = document.getElementById("btn-refresh-audio");
+  if (btnRefAudio) btnRefAudio.onclick = loadAudioDevs;
   document.getElementById("btn-open-downloads").onclick = () => invoke("open_downloads_folder", { subfolder: null });
   document.getElementById("btn-clear-cache").onclick = async () => {
     await invoke("clear_cache");
