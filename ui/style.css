@@ -141,18 +141,6 @@ html, body {
   color: var(--text);
 }
 
-/* Subtle tactile grain overlay to prevent gradient banding (offline inline SVG) */
-body::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 90;
-  pointer-events: none;
-  opacity: 0.026;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  background-size: 160px 160px;
-}
-
 button, input {
   font: inherit;
 }
@@ -216,22 +204,14 @@ input:disabled {
   }
 }
 
-/* EXPRESSIVE AUDIO-REACTIVE BLURRED BACKDROP */
+/* EXPRESSIVE AUDIO-REACTIVE PRE-BLURRED BACKDROP (GPU compositor-only) */
 #bg-stage {
   position: fixed;
-  inset: -88px;
+  inset: -96px;
   z-index: 0;
   pointer-events: none;
-  --bg-scale: 1.06;
-  --bg-bright: 0.66;
-  --bg-sat: 1.48;
-  --bg-hue: 0deg;
-  --bg-tx: 0px;
-  --bg-ty: 0px;
-  transform: translate3d(var(--bg-tx), var(--bg-ty), 0) scale(var(--bg-scale));
-  filter: blur(46px) saturate(var(--bg-sat)) brightness(var(--bg-bright)) hue-rotate(var(--bg-hue));
-  transition: transform 65ms linear, filter 75ms linear;
-  will-change: transform, filter;
+  transform: translate3d(0, 0, 0) scale(1.06);
+  will-change: transform;
 }
 
 .bg-layer {
@@ -245,7 +225,7 @@ input:disabled {
 }
 
 .bg-layer.active {
-  opacity: 0.62;
+  opacity: 0.64;
 }
 
 #bg-scrim {
@@ -253,9 +233,19 @@ input:disabled {
   inset: 0;
   z-index: 1;
   pointer-events: none;
+  background: linear-gradient(180deg, rgba(10, 14, 18, 0.28) 0%, rgba(10, 14, 18, 0.48) 55%, rgba(9, 12, 16, 0.66) 100%);
+}
+
+#bg-beat-glow {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0;
+  will-change: opacity;
   background:
-    radial-gradient(68% 45% at 50% 100%, rgba(var(--accent-rgb), calc(0.06 + var(--bg-energy, 0) * 0.24)) 0%, transparent 70%),
-    linear-gradient(180deg, rgba(10, 14, 18, 0.28) 0%, rgba(10, 14, 18, 0.48) 55%, rgba(9, 12, 16, 0.66) 100%);
+    radial-gradient(75% 48% at 50% 100%, rgba(var(--accent-rgb), 0.34) 0%, transparent 72%),
+    radial-gradient(60% 45% at 50% 25%, rgba(var(--accent-rgb-2), 0.18) 0%, transparent 70%);
 }
 
 #app {
@@ -274,9 +264,7 @@ input:disabled {
   display: flex;
   flex-direction: column;
   padding: 10px 8px 10px;
-  background: oklch(0.135 0.005 60 / 0.62);
-  backdrop-filter: blur(24px) saturate(1.3);
-  -webkit-backdrop-filter: blur(24px) saturate(1.3);
+  background: rgba(12, 15, 19, 0.72);
   border-right: 1px solid var(--border);
   box-shadow: inset -1px 0 0 oklch(0 0 0 / 0.25);
   gap: 6px;
@@ -994,7 +982,7 @@ input:disabled {
   width: 50px;
   height: 50px;
   border-radius: var(--r-md);
-  box-shadow: 0 0 calc(10px + var(--bg-energy, 0) * 22px) rgba(var(--accent-rgb), calc(0.14 + var(--bg-energy, 0) * 0.44)), var(--shadow-sm);
+  box-shadow: 0 0 16px rgba(var(--accent-rgb), 0.22), var(--shadow-sm);
 }
 
 .cover-art.xs {
@@ -1014,9 +1002,7 @@ input:disabled {
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  background: var(--bg-chrome);
-  backdrop-filter: var(--blur-chrome);
-  -webkit-backdrop-filter: var(--blur-chrome);
+  background: rgba(13, 17, 21, 0.84);
   border-left: 1px solid var(--border);
   padding: 14px 14px 0;
   animation: cp-view-in var(--dur-base) var(--ease-out);
@@ -1070,7 +1056,7 @@ input:disabled {
   font-weight: 600;
 }
 
-/* PLAYER BAR — studio transport dock with beat-reactive adaptive aura */
+/* PLAYER BAR — studio transport dock (fast alpha chrome over pre-blurred bg) */
 #player-bar {
   position: relative;
   z-index: 3;
@@ -1080,13 +1066,9 @@ input:disabled {
   align-items: center;
   gap: 16px;
   padding: 0 18px;
-  background: var(--bg-chrome-strong);
-  backdrop-filter: var(--blur-chrome);
-  -webkit-backdrop-filter: var(--blur-chrome);
-  border-top: 1px solid rgba(var(--accent-rgb), calc(0.14 + var(--bg-energy, 0) * 0.36));
-  box-shadow:
-    inset 0 1px 0 rgba(var(--accent-rgb), calc(0.08 + var(--bg-energy, 0) * 0.28)),
-    0 calc(-6px - var(--bg-energy, 0) * 10px) calc(22px + var(--bg-energy, 0) * 26px) rgba(var(--accent-rgb-2), calc(0.06 + var(--bg-energy, 0) * 0.24));
+  background: rgba(12, 16, 20, 0.86);
+  border-top: 1px solid rgba(var(--accent-rgb), 0.24);
+  box-shadow: inset 0 1px 0 rgba(var(--accent-rgb), 0.14), 0 -8px 24px rgba(0, 0, 0, 0.34);
 }
 
 .player-left {
@@ -2538,7 +2520,7 @@ body.focus-mode .lyric-line {
   border-radius: var(--r-lg);
   overflow: hidden;
   border: 1px solid var(--border-strong);
-  box-shadow: 0 0 calc(16px + var(--bg-energy, 0) * 28px) rgba(var(--accent-rgb), calc(0.16 + var(--bg-energy, 0) * 0.36)), var(--shadow-cover);
+  box-shadow: 0 0 22px rgba(var(--accent-rgb), 0.24), var(--shadow-cover);
   background: var(--bg-surface);
   cursor: pointer;
 }

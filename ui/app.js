@@ -639,6 +639,20 @@ function swapBgLayer(bgValue, isImageUrl) {
   activeBgSlot = nextSlot;
 }
 
+function makePreblurredBackdrop(img) {
+  try {
+    const cv = document.createElement("canvas");
+    cv.width = 128;
+    cv.height = 128;
+    const ctx = cv.getContext("2d");
+    ctx.filter = "blur(14px) saturate(1.6) brightness(0.9)";
+    ctx.drawImage(img, -16, -16, 160, 160);
+    return cv.toDataURL("image/jpeg", 0.78);
+  } catch (_) {
+    return img.src;
+  }
+}
+
 function updateBackdrop(track) {
   const tid = track ? (track.id || track.title) : null;
   if (tid === lastBgTrackId) return;
@@ -659,8 +673,8 @@ function updateBackdrop(track) {
   img.crossOrigin = "anonymous";
   img.onload = () => {
     if ((appState?.current_track?.id || appState?.current_track?.title) === tid) {
-      swapBgLayer(hi, true);
       extractAndApplyCoverTheme(img);
+      swapBgLayer(makePreblurredBackdrop(img), true);
     }
   };
   img.onerror = () => {
@@ -672,27 +686,28 @@ function updateBackdrop(track) {
   img.src = hi;
 }
 
+let cachedBgStage = null;
+let cachedBeatGlow = null;
+
 function updateReactiveBackdrop() {
-  const stage = document.getElementById("bg-stage");
-  if (!stage || prefersReducedMotion.matches) return;
+  if (document.hidden || prefersReducedMotion.matches) return;
+  if (!cachedBgStage) cachedBgStage = document.getElementById("bg-stage");
+  if (!cachedBeatGlow) cachedBeatGlow = document.getElementById("bg-beat-glow");
+  if (!cachedBgStage) return;
 
   const isPlaying = String(appState?.status || "").toLowerCase() === "playing";
   let rawBass = 0;
   let rawMid = 0;
-  let rawAll = 0;
   if (isPlaying && spectrumBars && spectrumBars.length >= 16) {
     for (let i = 0; i < 6; i++) rawBass += (spectrumBars[i] || 0);
-    rawBass = rawBass / 600; // 0..1
+    rawBass = rawBass / 600;
     for (let i = 6; i < 18; i++) rawMid += (spectrumBars[i] || 0);
     rawMid = rawMid / 1200;
-    for (let i = 0; i < spectrumBars.length; i++) rawAll += (spectrumBars[i] || 0);
-    rawAll = rawAll / (spectrumBars.length * 100);
   }
 
-  // Strong kick/bass response: snappy attack, punchy decay
+  // Snappy kick/bass attack, smooth decay — GPU compositor-only (transform + opacity)
   smoothBass += (rawBass - smoothBass) * (rawBass > smoothBass ? 0.62 : 0.16);
   smoothMid += (rawMid - smoothMid) * (rawMid > smoothMid ? 0.48 : 0.14);
-  smoothEnergy += (rawAll - smoothEnergy) * (rawAll > smoothEnergy ? 0.50 : 0.13);
 
   const delta = rawBass - prevBass;
   prevBass = rawBass;
@@ -703,24 +718,16 @@ function updateReactiveBackdrop() {
   }
 
   if (isPlaying) {
-    colorDriftPhase += 0.018 + smoothMid * 0.048 + beatPulse * 0.04;
+    colorDriftPhase += 0.018 + smoothMid * 0.045 + beatPulse * 0.035;
   }
 
   const scale = 1.06 + smoothBass * 0.14 + beatPulse * 0.12;
-  const bright = 0.66 + smoothEnergy * 0.42 + beatPulse * 0.30;
-  const sat = 1.48 + smoothMid * 0.52 + beatPulse * 0.35;
-  const hue = Math.sin(colorDriftPhase) * 20 + beatPulse * 10;
   const tx = Math.sin(colorDriftPhase * 0.85) * (14 + beatPulse * 8);
   const ty = Math.cos(colorDriftPhase * 0.65) * (12 + beatPulse * 6);
-  const energy = Math.min(1, smoothBass * 0.85 + beatPulse * 0.65);
+  const glowOp = Math.min(0.85, smoothBass * 0.55 + beatPulse * 0.55);
 
-  stage.style.setProperty("--bg-scale", scale.toFixed(4));
-  stage.style.setProperty("--bg-bright", bright.toFixed(3));
-  stage.style.setProperty("--bg-sat", sat.toFixed(3));
-  stage.style.setProperty("--bg-hue", `${hue.toFixed(2)}deg`);
-  stage.style.setProperty("--bg-tx", `${tx.toFixed(1)}px`);
-  stage.style.setProperty("--bg-ty", `${ty.toFixed(1)}px`);
-  document.documentElement.style.setProperty("--bg-energy", energy.toFixed(3));
+  cachedBgStage.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(${scale.toFixed(4)})`;
+  if (cachedBeatGlow) cachedBeatGlow.style.opacity = glowOp.toFixed(3);
 }
 
 function renderPlayer() {
@@ -1592,22 +1599,50 @@ async function loadLyricsFor(track) {
   }
 }
 
-// ── 60 FPS Canvas Visualizer (Waveform / FFT Spectrum) ───────────────────────
-function drawVisualizer() {
-  const canvas = document.getElementById("viz-canvas");
-  if (!canvas || !appState) return;
-  const rect = canvas.getBoundingClientRect();
-  if (rect.width <= 0 || rect.height <= 0) return;
+// ── Canvas Visualizer (Waveform / FFT Spectrum, cached geometry) ─────────────
+let vizCanvasEl = null;
+let vizCtx = null;
+let vizCachedW = 0;
+let vizCachedH = 0;
+let vizCachedCssW = 0;
+let vizCachedDpr = 1;
 
-  const dpr = window.devicePixelRatio || 1;
-  const w = Math.floor(rect.width * dpr);
-  const h = Math.floor(rect.height * dpr);
-  if (canvas.width !== w || canvas.height !== h) {
-    canvas.width = w;
-    canvas.height = h;
+function invalidateVizSize() {
+  vizCachedW = 0;
+  vizCachedH = 0;
+}
+
+function drawVisualizer() {
+  if (document.hidden || !appState) return;
+  if (!vizCanvasEl) {
+    vizCanvasEl = document.getElementById("viz-canvas");
+    if (vizCanvasEl) {
+      vizCtx = vizCanvasEl.getContext("2d");
+      if (window.ResizeObserver) {
+        new ResizeObserver(() => { invalidateVizSize(); drawVisualizer(); }).observe(vizCanvasEl);
+      }
+    }
+  }
+  if (!vizCanvasEl || !vizCtx) return;
+
+  if (vizCachedW <= 0 || vizCachedH <= 0) {
+    const rect = vizCanvasEl.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    vizCachedDpr = window.devicePixelRatio || 1;
+    vizCachedCssW = rect.width;
+    vizCachedW = Math.floor(rect.width * vizCachedDpr);
+    vizCachedH = Math.floor(rect.height * vizCachedDpr);
+    if (vizCanvasEl.width !== vizCachedW || vizCanvasEl.height !== vizCachedH) {
+      vizCanvasEl.width = vizCachedW;
+      vizCanvasEl.height = vizCachedH;
+    }
   }
 
-  const ctx = canvas.getContext("2d");
+  const dpr = vizCachedDpr;
+  const w = vizCachedW;
+  const h = vizCachedH;
+  const rect = { width: vizCachedCssW };
+  const ctx = vizCtx;
   ctx.clearRect(0, 0, w, h);
 
   const dur = appState.current_track?.duration_ms || 0;
@@ -2139,7 +2174,7 @@ function initEvents() {
     updateTotalTimeLabel();
   };
 
-  window.addEventListener("resize", drawVisualizer);
+  window.addEventListener("resize", () => { invalidateVizSize(); drawVisualizer(); });
 }
 
 /// In-place lightweight DOM patch for playing/liked states (zero scroll reset, zero flicker!).
