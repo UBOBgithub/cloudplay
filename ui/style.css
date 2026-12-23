@@ -1430,13 +1430,17 @@ input:disabled {
   background: oklch(0.162 0.005 60 / 0.72);
   border: 1px solid var(--border);
   box-shadow: var(--highlight-top);
-  overflow: hidden;
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0;
+  margin-bottom: 16px;
   padding-bottom: 0 !important;
-  flex: 0 1 auto;
+  flex: 1 1 auto;
 }
 
 .setting-card {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
