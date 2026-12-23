@@ -570,11 +570,39 @@ fn play_queue_index(app: AppHandle, state: State<Arc<BackendState>>, index: usiz
 }
 
 #[tauri::command]
-fn toggle_play_pause(state: State<Arc<BackendState>>) {
-    let status = state.playback.lock().unwrap().status;
-    match status {
-        PlaybackStatus::Playing => state.audio.pause(),
-        PlaybackStatus::Paused => state.audio.resume(),
+fn toggle_play_pause(app: AppHandle, state: State<Arc<BackendState>>) {
+    let (action, resume_idx) = {
+        let mut pb = state.playback.lock().unwrap();
+        match pb.status {
+            PlaybackStatus::Playing => {
+                pb.status = PlaybackStatus::Paused;
+                (1u8, None)
+            }
+            PlaybackStatus::Paused => {
+                pb.status = PlaybackStatus::Playing;
+                (2u8, None)
+            }
+            PlaybackStatus::Stopped => {
+                let idx = pb.current_index.or_else(|| if pb.queue.is_empty() { None } else { Some(0) });
+                (3u8, idx)
+            }
+            PlaybackStatus::Loading => (0u8, None),
+        }
+    };
+    match action {
+        1 => {
+            state.audio.pause();
+            state.emit_state(&app);
+        }
+        2 => {
+            state.audio.resume();
+            state.emit_state(&app);
+        }
+        3 => {
+            if let Some(idx) = resume_idx {
+                state.play_queue_idx(&app, idx);
+            }
+        }
         _ => {}
     }
 }

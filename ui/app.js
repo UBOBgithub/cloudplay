@@ -705,26 +705,26 @@ function updateReactiveBackdrop() {
     rawMid = rawMid / 1200;
   }
 
-  // Snappy kick/bass attack, smooth decay — GPU compositor-only (transform + opacity)
-  smoothBass += (rawBass - smoothBass) * (rawBass > smoothBass ? 0.62 : 0.16);
-  smoothMid += (rawMid - smoothMid) * (rawMid > smoothMid ? 0.48 : 0.14);
+  // Silky, fluid bass & melody breathing — zero abrupt jerks
+  smoothBass += (rawBass - smoothBass) * (rawBass > smoothBass ? 0.16 : 0.065);
+  smoothMid += (rawMid - smoothMid) * (rawMid > smoothMid ? 0.12 : 0.06);
 
   const delta = rawBass - prevBass;
   prevBass = rawBass;
-  if (isPlaying && delta > 0.04 && rawBass > 0.14) {
-    beatPulse = Math.min(1, beatPulse + delta * 3.4);
+  if (isPlaying && delta > 0.05 && rawBass > 0.16) {
+    beatPulse = Math.min(1, beatPulse + delta * 1.35);
   } else {
-    beatPulse *= 0.80;
+    beatPulse *= 0.90;
   }
 
   if (isPlaying) {
-    colorDriftPhase += 0.018 + smoothMid * 0.045 + beatPulse * 0.035;
+    colorDriftPhase += 0.008 + smoothMid * 0.018;
   }
 
-  const scale = 1.06 + smoothBass * 0.14 + beatPulse * 0.12;
-  const tx = Math.sin(colorDriftPhase * 0.85) * (14 + beatPulse * 8);
-  const ty = Math.cos(colorDriftPhase * 0.65) * (12 + beatPulse * 6);
-  const glowOp = Math.min(0.85, smoothBass * 0.55 + beatPulse * 0.55);
+  const scale = 1.04 + smoothBass * 0.095 + beatPulse * 0.045;
+  const tx = Math.sin(colorDriftPhase * 0.55) * 14;
+  const ty = Math.cos(colorDriftPhase * 0.42) * 10;
+  const glowOp = isPlaying ? Math.min(0.68, 0.06 + smoothBass * 0.42 + beatPulse * 0.24) : 0;
 
   cachedBgStage.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(${scale.toFixed(4)})`;
   if (cachedBeatGlow) cachedBeatGlow.style.opacity = glowOp.toFixed(3);
@@ -768,9 +768,13 @@ function renderPlayer() {
   }
 
   const playBtn = document.getElementById("btn-play");
-  playBtn.innerHTML = appState.status === "Playing"
-    ? ICONS.pause
-    : (appState.status === "Loading" ? ICONS.loading : ICONS.play);
+  const nextPlayIcon = appState.status === "Playing"
+    ? "pause"
+    : (appState.status === "Loading" ? "loading" : "play");
+  if (playBtn.dataset.iconState !== nextPlayIcon) {
+    playBtn.dataset.iconState = nextPlayIcon;
+    playBtn.innerHTML = ICONS[nextPlayIcon];
+  }
 
   document.getElementById("btn-shuffle").classList.toggle("active", appState.shuffle);
   const repBtn = document.getElementById("btn-repeat");
@@ -1930,7 +1934,10 @@ function initEvents() {
   document.getElementById("modal-backdrop").onclick = e => { if (e.target.id === "modal-backdrop") closeModal(); };
 
   // Player controls
-  document.getElementById("btn-play").onclick = () => invoke("toggle_play_pause");
+  document.getElementById("btn-play").onclick = (e) => {
+    e.currentTarget.blur();
+    invoke("toggle_play_pause");
+  };
   document.getElementById("btn-next").onclick = () => invoke("next_track");
   document.getElementById("btn-prev").onclick = () => invoke("prev_track");
   document.getElementById("btn-shuffle").onclick = () => invoke("toggle_shuffle");
