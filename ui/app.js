@@ -732,6 +732,7 @@ function applyAccentTheme(rgbMain, rgbBright, rgbHover) {
 
   vizColorPlayed = hexMain;
   vizColorReflect = `rgba(${rgbMain[0]}, ${rgbMain[1]}, ${rgbMain[2]}, 0.28)`;
+  lastVizKey = "";
 }
 
 function applyDefaultTheme() {
@@ -1036,12 +1037,15 @@ function renderTrackCards(tracks, container) {
     `;
   }).join("")}</div>`;
 
-  container.querySelectorAll(".media-card").forEach(card => {
-    card.addEventListener("click", (e) => {
-      const btn = e.target.closest("[data-act]");
+  const gridEl = container.querySelector(".card-grid");
+  if (gridEl) {
+    gridEl.addEventListener("click", (e) => {
+      const card = e.target.closest(".media-card");
+      if (!card || !gridEl.contains(card)) return;
       const idx = Number(card.dataset.idx);
       const track = tracks[idx];
       if (!track) return;
+      const btn = e.target.closest("[data-act]");
       if (btn) {
         e.stopPropagation();
         const act = btn.dataset.act;
@@ -1053,7 +1057,7 @@ function renderTrackCards(tracks, container) {
       }
       invoke("play_list", { tracks, startIndex: idx });
     });
-  });
+  }
 }
 
 function renderTrackListRows(tracks, container, opts = {}) {
@@ -1095,8 +1099,11 @@ function renderTrackListRows(tracks, container, opts = {}) {
     `;
   }).join("")}</div>`;
 
-  container.querySelectorAll(".track-row").forEach(row => {
-    row.addEventListener("click", (e) => {
+  const listEl = container.querySelector(".track-list");
+  if (listEl) {
+    listEl.addEventListener("click", (e) => {
+      const row = e.target.closest(".track-row");
+      if (!row || !listEl.contains(row)) return;
       const idx = Number(row.dataset.idx);
       const track = tracks[idx];
       if (!track) return;
@@ -1124,7 +1131,7 @@ function renderTrackListRows(tracks, container, opts = {}) {
       if (opts.isQueue) invoke("play_queue_index", { index: idx });
       else invoke("play_list", { tracks, startIndex: idx });
     });
-  });
+  }
 }
 
 // ── Views ────────────────────────────────────────────────────────────────────
@@ -2021,10 +2028,24 @@ let vizCachedW = 0;
 let vizCachedH = 0;
 let vizCachedCssW = 0;
 let vizCachedDpr = 1;
+let lastVizKey = "";
+let timeCurEl = null;
+let lastTimeCurStr = "";
+
+function setTimeCurText(ms) {
+  if (!timeCurEl) timeCurEl = document.getElementById("time-cur");
+  if (!timeCurEl) return;
+  const s = fmtMs(ms);
+  if (s !== lastTimeCurStr) {
+    lastTimeCurStr = s;
+    timeCurEl.textContent = s;
+  }
+}
 
 function invalidateVizSize() {
   vizCachedW = 0;
   vizCachedH = 0;
+  lastVizKey = "";
 }
 
 function resizeCanvas() {
@@ -2063,13 +2084,14 @@ function drawVisualizer() {
   const h = vizCachedH;
   const rect = { width: vizCachedCssW };
   const ctx = vizCtx;
-  ctx.clearRect(0, 0, w, h);
 
   const dur = appState.current_track?.duration_ms || 0;
   const shownMs = isDraggingSeek ? dragPreviewMs : currentPosMs;
   const progress = dur > 0 ? Math.min(1, Math.max(0, shownMs / dur)) : 0;
 
   if (appState.config.visualizer_spectrum) {
+    lastVizKey = "";
+    ctx.clearRect(0, 0, w, h);
     const bars = spectrumBars;
     const count = bars.length;
     const gap = Math.max(2, Math.floor(w * 0.006));
@@ -2086,6 +2108,12 @@ function drawVisualizer() {
   }
 
   const peaks = appState.waveform_peaks || [];
+  const playheadPx = Math.round(w * progress);
+  const vizKey = `${w}|${h}|${playheadPx}|${peaks.length}|${vizColorPlayed}`;
+  if (vizKey === lastVizKey) return;
+  lastVizKey = vizKey;
+
+  ctx.clearRect(0, 0, w, h);
   if (peaks.length === 0) {
     const cy = h / 2;
     const th = 3 * dpr;
@@ -2509,17 +2537,39 @@ function initEvents() {
   }
 
   const volSlider = document.getElementById("vol-slider");
-  volSlider.oninput = () => invoke("set_volume", { volume: Number(volSlider.value) / 100 });
+  let volSaveTimer = null;
+  const setVolFast = (v, persistNow) => {
+    const clamped = Math.min(1, Math.max(0, v));
+    if (appState?.config) appState.config.volume = clamped;
+    volSlider.value = Math.round(clamped * 100);
+    const muteBtn = document.getElementById("btn-mute");
+    if (muteBtn) {
+      muteBtn.innerHTML = clamped === 0 ? ICONS.volMute : (clamped < 0.5 ? ICONS.volLow : ICONS.volHigh);
+    }
+    if (persistNow) {
+      clearTimeout(volSaveTimer);
+      volSaveTimer = null;
+      invoke("set_volume", { volume: clamped, persist: true });
+    } else {
+      invoke("set_volume", { volume: clamped, persist: false });
+      clearTimeout(volSaveTimer);
+      volSaveTimer = setTimeout(() => {
+        volSaveTimer = null;
+        invoke("set_volume", { volume: clamped, persist: true });
+      }, 280);
+    }
+  };
+  volSlider.oninput = () => setVolFast(Number(volSlider.value) / 100, false);
+  volSlider.onchange = () => setVolFast(Number(volSlider.value) / 100, true);
   document.querySelector(".player-right").addEventListener("wheel", e => {
     e.preventDefault();
     const delta = e.deltaY < 0 ? 0.05 : -0.05;
-    const next = Math.min(1, Math.max(0, (appState?.config?.volume ?? 0.8) + delta));
-    invoke("set_volume", { volume: next });
+    setVolFast((appState?.config?.volume ?? 0.8) + delta, false);
   }, { passive: false });
   document.getElementById("btn-mute").onclick = () => {
     const cur = appState?.config?.volume ?? 0.8;
-    if (cur > 0) { lastMutedVol = cur; invoke("set_volume", { volume: 0 }); }
-    else invoke("set_volume", { volume: lastMutedVol || 0.8 });
+    if (cur > 0) { lastMutedVol = cur; setVolFast(0, true); }
+    else setVolFast(lastMutedVol || 0.8, true);
   };
 
   // Click / Drag seek on Canvas visualizer
@@ -2734,7 +2784,7 @@ async function boot() {
     if (p.spectrum_bars) spectrumBars = p.spectrum_bars;
     if (!isDraggingSeek) {
       currentPosMs = p.position_ms || 0;
-      document.getElementById("time-cur").textContent = fmtMs(currentPosMs);
+      setTimeCurText(currentPosMs);
       if (showRemainingTime) updateTotalTimeLabel();
     }
     drawVisualizer();

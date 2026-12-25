@@ -3,8 +3,11 @@ pub mod cache;
 use anyhow::Result;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock};
+use std::time::UNIX_EPOCH;
 
 use crate::models::{Playlist, Track};
 
@@ -335,6 +338,26 @@ fn stable_path_id(path: &str) -> u64 {
     hash | (1u64 << 62)
 }
 
+static DURATION_CACHE: OnceLock<Mutex<HashMap<(String, u64, u64), u64>>> = OnceLock::new();
+
+fn cached_file_duration_ms(path: &std::path::Path, path_str: &str, size: u64, mtime_secs: u64) -> u64 {
+    let cache = DURATION_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let key = (path_str.to_string(), size, mtime_secs);
+    if let Ok(guard) = cache.lock() {
+        if let Some(&dur) = guard.get(&key) {
+            return dur;
+        }
+    }
+    let dur = probe_file_duration_ms(path);
+    if let Ok(mut guard) = cache.lock() {
+        if guard.len() > 4096 {
+            guard.clear();
+        }
+        guard.insert(key, dur);
+    }
+    dur
+}
+
 /// Scans `%USERPROFILE%\Music\cloudplay` (including playlist subfolders) and returns playable Tracks,
 /// enriching each track with known `artwork_url` from the artwork index and local library.
 pub fn scan_downloaded_tracks_with_art(
@@ -348,16 +371,26 @@ pub fn scan_downloaded_tracks_with_art(
 
     let mut files = Vec::new();
     collect_audio_files(&root, &mut files);
-    // Sort newest first
-    files.sort_by(|a, b| {
-        let ma = fs::metadata(a).and_then(|m| m.modified()).ok();
-        let mb = fs::metadata(b).and_then(|m| m.modified()).ok();
-        mb.cmp(&ma)
-    });
-
-    files
+    // Fetch metadata ONCE per file (O(N) syscalls instead of O(N log N) inside sort_by)
+    let mut entries: Vec<(PathBuf, u64, u64)> = files
         .into_iter()
         .map(|path| {
+            let meta = fs::metadata(&path).ok();
+            let size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+            let mtime = meta
+                .and_then(|m| m.modified().ok())
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            (path, size, mtime)
+        })
+        .collect();
+    // Sort newest first
+    entries.sort_by(|a, b| b.2.cmp(&a.2));
+
+    entries
+        .into_iter()
+        .map(|(path, size, mtime)| {
             let stem = path
                 .file_stem()
                 .and_then(|s| s.to_str())
@@ -380,8 +413,8 @@ pub fn scan_downloaded_tracks_with_art(
                 Some(f) => format!("{} / {}", artist, f),
                 None => artist,
             };
-            let dur = probe_file_duration_ms(&path);
             let path_str = path.display().to_string();
+            let dur = cached_file_duration_ms(&path, &path_str, size, mtime);
             Track {
                 id: stable_path_id(&path_str),
                 title,

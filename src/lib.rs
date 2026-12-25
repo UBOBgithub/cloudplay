@@ -12,8 +12,8 @@ use clap::Parser;
 use rand::seq::SliceRandom;
 use rand::Rng;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::collections::{HashSet, VecDeque};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 #[cfg(not(target_os = "android"))]
@@ -23,7 +23,10 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 #[cfg(not(target_os = "android"))]
 use tauri::{LogicalSize, Size, WindowEvent};
 use tauri::{AppHandle, Emitter, Manager, State};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, Semaphore};
+
+static ART_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+const ART_MEM_CACHE_CAP: usize = 64;
 
 use crate::audio::dsp::{EqPreset, SPECTRUM_BANDS};
 use crate::audio::{AudioEngine, AudioEvent};
@@ -219,6 +222,8 @@ pub struct BackendState {
     download_active: Arc<AtomicBool>,
     download_cancel: Arc<AtomicBool>,
     art_http: tokio::sync::OnceCell<reqwest::Client>,
+    art_mem_cache: Mutex<VecDeque<(u64, Vec<u8>)>>,
+    art_sem: Arc<Semaphore>,
     rt_handle: tokio::runtime::Handle,
 }
 
@@ -364,13 +369,44 @@ impl BackendState {
             h ^= *b as u64;
             h = h.wrapping_mul(0x100000001b3);
         }
+        // 1. Bounded in-memory LRU hit (<0.05ms, zero disk I/O)
+        {
+            let mut mem = self.art_mem_cache.lock().unwrap();
+            if let Some(pos) = mem.iter().position(|(k, _)| *k == h) {
+                let entry = mem.remove(pos).unwrap();
+                let bytes = entry.1.clone();
+                mem.push_back(entry);
+                return Ok(bytes);
+            }
+        }
         let art_dir = self.paths.cache_dir.join("art");
         let cache_file = art_dir.join(format!("{:016x}.img", h));
         if let Ok(bytes) = tokio::fs::read(&cache_file).await {
             if is_valid_image(&bytes) {
+                let mut mem = self.art_mem_cache.lock().unwrap();
+                if mem.len() >= ART_MEM_CACHE_CAP {
+                    mem.pop_front();
+                }
+                mem.push_back((h, bytes.clone()));
                 return Ok(bytes);
             }
             let _ = tokio::fs::remove_file(&cache_file).await;
+        }
+
+        let _permit = self
+            .art_sem
+            .acquire()
+            .await
+            .map_err(|_| "Artwork semaphore closed".to_string())?;
+        // Re-check disk/memory after acquiring permit (coalesces duplicate concurrent requests)
+        {
+            let mut mem = self.art_mem_cache.lock().unwrap();
+            if let Some(pos) = mem.iter().position(|(k, _)| *k == h) {
+                let entry = mem.remove(pos).unwrap();
+                let bytes = entry.1.clone();
+                mem.push_back(entry);
+                return Ok(bytes);
+            }
         }
 
         let http = self.get_art_http_client().await;
@@ -417,9 +453,20 @@ impl BackendState {
 
         let bytes = fetched.ok_or_else(|| "Artwork fetch failed".to_string())?;
         let _ = tokio::fs::create_dir_all(&art_dir).await;
-        let tmp = cache_file.with_extension("tmp");
+        let tmp = art_dir.join(format!(
+            "{:016x}.{}.tmp",
+            h,
+            ART_TMP_SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
         if tokio::fs::write(&tmp, &bytes).await.is_ok() {
             let _ = tokio::fs::rename(&tmp, &cache_file).await;
+        }
+        {
+            let mut mem = self.art_mem_cache.lock().unwrap();
+            if mem.len() >= ART_MEM_CACHE_CAP {
+                mem.pop_front();
+            }
+            mem.push_back((h, bytes.clone()));
         }
         Ok(bytes)
     }
@@ -631,15 +678,20 @@ fn seek(state: State<Arc<BackendState>>, ms: u64) {
 }
 
 #[tauri::command]
-fn set_volume(app: AppHandle, state: State<Arc<BackendState>>, volume: f32) {
+fn set_volume(app: AppHandle, state: State<Arc<BackendState>>, volume: f32, persist: Option<bool>) {
     let v = volume.clamp(0.0, 1.0);
+    let do_persist = persist.unwrap_or(true);
     {
         let mut cfg = state.config.lock().unwrap();
         cfg.volume = v;
-        let _ = cfg.save(&state.paths);
+        if do_persist {
+            let _ = cfg.save(&state.paths);
+        }
     }
     state.audio.set_volume(v);
-    state.emit_state(&app);
+    if do_persist {
+        state.emit_state(&app);
+    }
 }
 
 #[tauri::command]
@@ -1087,6 +1139,8 @@ async fn update_settings(
         }
         if let Some(v) = patch.visualizer_spectrum {
             cfg.visualizer_spectrum = v;
+            let visible = state.window_visible.load(Ordering::Relaxed);
+            state.audio.set_spectrum_enabled(visible && v);
         }
         if let Some(v) = patch.skip_go_plus_previews {
             cfg.skip_go_plus_previews = v;
@@ -1539,6 +1593,7 @@ pub fn run() {
         let (audio_tx, mut audio_rx) = mpsc::unbounded_channel::<AudioEvent>();
         let (media_tx, mut media_rx) = mpsc::unbounded_channel::<MediaCommand>();
 
+        let initial_viz = config.visualizer_spectrum;
         let audio = AudioEngine::new(
             config.volume,
             config.eq_preset,
@@ -1547,6 +1602,7 @@ pub fn run() {
             paths.cache_dir.clone(),
             audio_tx,
         )?;
+        audio.set_spectrum_enabled(initial_viz);
 
         let backend = Arc::new(BackendState {
             config: Mutex::new(config),
@@ -1561,6 +1617,8 @@ pub fn run() {
             download_active: Arc::new(AtomicBool::new(false)),
             download_cancel: Arc::new(AtomicBool::new(false)),
             art_http: tokio::sync::OnceCell::new(),
+            art_mem_cache: Mutex::new(VecDeque::with_capacity(ART_MEM_CACHE_CAP)),
+            art_sem: Arc::new(Semaphore::new(6)),
             rt_handle: rt_handle.clone(),
         });
 
@@ -1738,6 +1796,7 @@ pub fn run() {
                 let mut tick = tokio::time::interval(Duration::from_millis(33));
                 let mut last_integ_sync = Instant::now();
                 let mut last_xfade_gain: f32 = 1.0;
+                let mut last_spec_enabled: bool = st_bg.config.lock().unwrap().visualizer_spectrum;
 
                 loop {
                     tokio::select! {
@@ -1826,10 +1885,29 @@ pub fn run() {
                         Some(cmd) = media_rx.recv() => {
                             match cmd {
                                 MediaCommand::Toggle => {
-                                    let status = st_bg.playback.lock().unwrap().status;
-                                    match status {
-                                        PlaybackStatus::Playing => st_bg.audio.pause(),
-                                        PlaybackStatus::Paused => st_bg.audio.resume(),
+                                    let action = {
+                                        let mut pb = st_bg.playback.lock().unwrap();
+                                        match pb.status {
+                                            PlaybackStatus::Playing => {
+                                                pb.status = PlaybackStatus::Paused;
+                                                1u8
+                                            }
+                                            PlaybackStatus::Paused => {
+                                                pb.status = PlaybackStatus::Playing;
+                                                2u8
+                                            }
+                                            _ => 0u8,
+                                        }
+                                    };
+                                    match action {
+                                        1 => {
+                                            st_bg.audio.pause();
+                                            st_bg.emit_state(&h_bg);
+                                        }
+                                        2 => {
+                                            st_bg.audio.resume();
+                                            st_bg.emit_state(&h_bg);
+                                        }
                                         _ => {}
                                     }
                                 }
@@ -1864,34 +1942,34 @@ pub fn run() {
                             }
                         }
                         _ = tick.tick() => {
-                            let (status, cur_track, need_prebuf) = {
+                            let (status, cur_id_dur, need_prebuf) = {
                                 let pb = st_bg.playback.lock().unwrap();
-                                let cur = pb.current_track().cloned();
+                                let cur_meta = pb.current_track().map(|t| (t.id, t.duration_ms));
                                 let pos = if pb.status == PlaybackStatus::Playing {
                                     st_bg.audio.current_position_ms()
                                 } else {
                                     0
                                 };
-                                let prebuf = cur.as_ref().is_some_and(|t| {
+                                let prebuf = cur_meta.is_some_and(|(id, dur)| {
                                     pb.status == PlaybackStatus::Playing
-                                        && t.duration_ms > 15_000
-                                        && pos + 12_000 >= t.duration_ms
-                                        && pb.prebuffered_for_track != Some(t.id)
+                                        && dur > 15_000
+                                        && pos + 12_000 >= dur
+                                        && pb.prebuffered_for_track != Some(id)
                                 });
-                                (pb.status, cur, prebuf)
+                                (pb.status, cur_meta, prebuf)
                             };
 
                             if need_prebuf {
-                                if let Some(cur) = cur_track.as_ref() {
+                                if let Some((cur_id, _)) = cur_id_dur {
                                     let skip_go = st_bg.config.lock().unwrap().skip_go_plus_previews;
                                     let next_track = {
                                         let mut pb = st_bg.playback.lock().unwrap();
-                                        pb.prebuffered_for_track = Some(cur.id);
+                                        pb.prebuffered_for_track = Some(cur_id);
                                         pb.next_queue_index(skip_go, false)
                                             .and_then(|i| pb.queue.get(i).cloned())
                                     };
                                     if let Some(nt) = next_track {
-                                        if nt.id != cur.id {
+                                        if nt.id != cur_id {
                                             let client = st_bg.sc.read().unwrap().clone();
                                             let cache = st_bg.cache.lock().unwrap().clone();
                                             st_bg.audio.prebuffer_track(nt, client, cache, st_bg.rt_handle.clone());
@@ -1900,20 +1978,21 @@ pub fn run() {
                                 }
                             }
 
-                            // Smooth crossfade envelope (fade-in at start, fade-out at tail)
-                            let (xfade_secs, base_vol) = {
+                            let (xfade_secs, base_vol, viz_spec) = {
                                 let c = st_bg.config.lock().unwrap();
-                                (c.crossfade_secs, c.volume)
+                                (c.crossfade_secs, c.volume, c.visualizer_spectrum)
                             };
+
+                            // Smooth crossfade envelope (fade-in at start, fade-out at tail)
                             if xfade_secs > 0 && status == PlaybackStatus::Playing {
-                                if let Some(ref cur) = cur_track {
+                                if let Some((_, dur_ms)) = cur_id_dur {
                                     let xfade_ms = (xfade_secs as u64) * 1000;
-                                    if cur.duration_ms > xfade_ms * 2 + 2000 {
+                                    if dur_ms > xfade_ms * 2 + 2000 {
                                         let pos = st_bg.audio.current_position_ms();
                                         let gain = if pos < xfade_ms {
                                             0.10 + 0.90 * (pos as f32 / xfade_ms as f32)
-                                        } else if pos + xfade_ms > cur.duration_ms {
-                                            let rem = cur.duration_ms.saturating_sub(pos);
+                                        } else if pos + xfade_ms > dur_ms {
+                                            let rem = dur_ms.saturating_sub(pos);
                                             (rem as f32 / xfade_ms as f32).clamp(0.06, 1.0)
                                         } else {
                                             1.0
@@ -1929,17 +2008,18 @@ pub fn run() {
                                 st_bg.audio.set_volume(base_vol);
                             }
 
-                            // Only emit 30fps tick to WebView when visible & playing/paused (~0% CPU in tray!)
-                            let is_win_visible = st_bg.window_visible.load(Ordering::Relaxed)
-                                || h_bg
-                                    .get_webview_window("main")
-                                    .and_then(|w| w.is_visible().ok())
-                                    .unwrap_or(false);
-                            if is_win_visible
-                                && (status == PlaybackStatus::Playing || status == PlaybackStatus::Paused)
-                            {
+                            // Track visibility via cached AtomicBool (zero Win32 polls in tray!)
+                            let is_win_visible = st_bg.window_visible.load(Ordering::Relaxed);
+                            let spec_needed = is_win_visible && viz_spec && status == PlaybackStatus::Playing;
+                            if spec_needed != last_spec_enabled {
+                                last_spec_enabled = spec_needed;
+                                st_bg.audio.set_spectrum_enabled(spec_needed);
+                            }
+
+                            // Emit 30fps tick ONLY when visible AND actively playing
+                            if is_win_visible && status == PlaybackStatus::Playing {
                                 let pos = st_bg.audio.current_position_ms();
-                                let bars = if status == PlaybackStatus::Playing {
+                                let bars = if viz_spec {
                                     st_bg.audio.snapshot_spectrum().to_vec()
                                 } else {
                                     vec![0u8; SPECTRUM_BANDS]
@@ -1951,8 +2031,11 @@ pub fn run() {
                                 });
                             }
 
-                            if last_integ_sync.elapsed() >= Duration::from_secs(5) {
+                            if status != PlaybackStatus::Stopped
+                                && last_integ_sync.elapsed() >= Duration::from_secs(5)
+                            {
                                 last_integ_sync = Instant::now();
+                                let cur_track = st_bg.playback.lock().unwrap().current_track().cloned();
                                 let pos = st_bg.audio.current_position_ms();
                                 if let Some(ref mut integ) = *st_bg.integrations.lock().unwrap() {
                                     integ.update_now_playing(cur_track.as_ref(), status, pos);
@@ -1976,6 +2059,7 @@ pub fn run() {
                     api.prevent_close();
                     let _ = window.hide();
                     st.window_visible.store(false, Ordering::Relaxed);
+                    st.audio.set_spectrum_enabled(false);
                 } else {
                     st.audio.stop();
                     let _ = st.config.lock().unwrap().save(&st.paths);
@@ -1984,6 +2068,8 @@ pub fn run() {
             }
             WindowEvent::Focused(true) => {
                 st.window_visible.store(true, Ordering::Relaxed);
+                let viz = st.config.lock().unwrap().visualizer_spectrum;
+                st.audio.set_spectrum_enabled(viz);
             }
             _ => {}
         }

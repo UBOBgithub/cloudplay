@@ -99,6 +99,10 @@ impl AudioEngine {
         self.dsp.set_normalize(enabled);
     }
 
+    pub fn set_spectrum_enabled(&self, enabled: bool) {
+        self.dsp.set_spectrum_enabled(enabled);
+    }
+
     pub fn snapshot_spectrum(&self) -> [u8; SPECTRUM_BANDS] {
         self.dsp.snapshot_spectrum()
     }
