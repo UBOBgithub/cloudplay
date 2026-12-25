@@ -6,92 +6,89 @@
   <title>cloudplay</title>
   <link rel="stylesheet" href="style.css" />
 </head>
-<body>
-  <div id="app">
-    <aside id="sidebar">
-      <div class="brand">
-        <div class="brand-logo" aria-hidden="true">
+<body data-view="search">
+  <header id="top-bar" class="top-bar">
+    <div class="top-left">
+      <button type="button" id="btn-brand-home" class="brand-logo-btn" title="cloudplay" data-i18n-title="nav_home">
+        <span class="brand-logo" aria-hidden="true">
           <svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
-            <rect x="2.5" y="13" width="2.4" height="6" rx="1"/>
-            <rect x="6.5" y="9" width="2.4" height="10" rx="1"/>
-            <rect x="10.8" y="5" width="2.4" height="14" rx="1"/>
-            <rect x="15.1" y="8" width="2.4" height="11" rx="1"/>
-            <rect x="19.1" y="12" width="2.4" height="7" rx="1"/>
+            <rect x="2.5" y="13" width="2.4" height="6" rx="1.2"/>
+            <rect x="6.6" y="9" width="2.4" height="10" rx="1.2"/>
+            <rect x="10.8" y="4.5" width="2.4" height="14.5" rx="1.2"/>
+            <rect x="15" y="8" width="2.4" height="11" rx="1.2"/>
+            <rect x="19.1" y="12" width="2.4" height="7" rx="1.2"/>
           </svg>
-        </div>
-        <div class="brand-text">
-          <span class="brand-name">cloudplay</span>
-          <span id="route-badge" class="route-badge clickable" title="Переподключиться" data-i18n-title="tip_reconnect">...</span>
-        </div>
+        </span>
+      </button>
+      <div class="nav-history-btns">
+        <button type="button" id="btn-nav-back" class="icon-btn sm nav-hist-btn" disabled title="Назад" data-i18n-title="tip_nav_back">
+          <svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6 8.5 12l6 6"/></svg>
+        </button>
+        <button type="button" id="btn-nav-fwd" class="icon-btn sm nav-hist-btn" disabled title="Вперёд" data-i18n-title="tip_nav_fwd">
+          <svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 6 15.5 12l-6 6"/></svg>
+        </button>
       </div>
+    </div>
 
-      <nav class="nav-list nav-primary" aria-label="Основная навигация" data-i18n-aria="aria_nav_primary">
-        <button type="button" class="nav-btn active" data-view="search">
-          <span class="nav-ico" aria-hidden="true">
-            <svg class="ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="square" stroke-linejoin="miter"><circle cx="10.5" cy="10.5" r="6.25"/><path d="M15.4 15.4 20 20"/></svg>
-          </span>
-          <span data-i18n="nav_search">Поиск</span>
+    <div class="top-center">
+      <button type="button" id="btn-home" class="home-circle-btn active" title="Главная" data-i18n-title="nav_home" aria-label="Главная" data-i18n-aria="nav_home">
+        <svg class="ico" viewBox="0 0 24 24" width="21" height="21" fill="currentColor">
+          <path d="M12.5 3.24a.9.9 0 0 0-1 0L4.2 8.2a1 1 0 0 0-.45.84V19.5c0 .83.67 1.5 1.5 1.5h4.25a.75.75 0 0 0 .75-.75v-5.5a1 1 0 0 1 1-1h1.5a1 1 0 0 1 1 1v5.5c0 .41.34.75.75.75h4.25c.83 0 1.5-.67 1.5-1.5V9.04a1 1 0 0 0-.45-.84L12.5 3.24Z"/>
+        </svg>
+      </button>
+      <div class="search-box">
+        <span class="search-ico" aria-hidden="true">
+          <svg class="ico" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.6 15.6 20 20"/></svg>
+        </span>
+        <input id="search-input" type="text" autocomplete="off" spellcheck="false"
+          placeholder="Что хочешь послушать?" data-i18n-placeholder="search_placeholder" />
+        <button type="button" id="btn-search-clear" class="icon-btn sm hidden" title="Очистить" data-i18n-title="tip_clear">
+          <svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17.5 6.5 6.5 17.5"/><path d="M6.5 6.5 17.5 17.5"/></svg>
         </button>
-        <button type="button" class="nav-btn" data-view="library">
-          <span class="nav-ico" aria-hidden="true">
-            <svg class="ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="square" stroke-linejoin="miter"><rect x="3.5" y="4.5" width="4" height="15"/><rect x="10" y="4.5" width="4" height="15"/><path d="M16.5 5 20.5 19.5"/></svg>
-          </span>
-          <span data-i18n="nav_library">Медиатека</span>
+        <span class="search-divider" aria-hidden="true"></span>
+        <button type="button" id="btn-open-url" class="icon-btn sm search-url-btn" title="Открыть URL" data-i18n-title="paste_url">
+          <svg class="ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 14.5 14.5 9.5"/><path d="M11 7.5 13.8 4.7a3.8 3.8 0 0 1 5.4 5.4l-2.8 2.8"/><path d="M13 16.5l-2.8 2.8a3.8 3.8 0 0 1-5.4-5.4l2.8-2.8"/></svg>
         </button>
-        <button type="button" class="nav-btn" data-view="queue">
-          <span class="nav-ico" aria-hidden="true">
-            <svg class="ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="square" stroke-linejoin="miter"><path d="M4 6.5h16"/><path d="M4 12h16"/><path d="M4 17.5h10"/><polygon points="17.5 15 21 17.5 17.5 20" fill="currentColor" stroke="none"/></svg>
-          </span>
-          <span data-i18n="nav_queue">Очередь</span>
-          <span id="queue-count-badge" class="pill-count">0</span>
-        </button>
-      </nav>
+      </div>
+    </div>
 
-      <div class="sidebar-section-header">
-        <span data-i18n="local_playlists">Плейлисты</span>
+    <div class="top-right">
+      <span id="route-badge" class="route-badge clickable" title="Переподключиться" data-i18n-title="tip_reconnect">...</span>
+      <button type="button" id="btn-top-settings" class="icon-btn top-util-btn nav-btn" data-view="settings" title="Настройки" data-i18n-title="nav_settings" aria-label="Настройки" data-i18n-aria="nav_settings">
+        <svg class="ico" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10"/><path d="M18 7h2"/><circle cx="16" cy="7" r="2"/><path d="M4 12h3"/><path d="M11 12h9"/><circle cx="9" cy="12" r="2"/><path d="M4 17h11"/><path d="M19 17h1"/><circle cx="17" cy="17" r="2"/></svg>
+      </button>
+      <button type="button" id="btn-top-account" class="top-avatar-btn nav-btn" data-view="account" title="Аккаунт" data-i18n-title="nav_account" aria-label="Аккаунт" data-i18n-aria="nav_account">
+        <span id="top-account-avatar" class="top-avatar-inner">
+          <svg class="ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.2" r="3.6"/><path d="M4.8 19.5c.9-3.5 3.5-5.3 7.2-5.3s6.3 1.8 7.2 5.3"/></svg>
+        </span>
+      </button>
+    </div>
+  </header>
+
+  <div id="app">
+    <aside id="sidebar" aria-label="Моя медиатека" data-i18n-aria="your_library">
+      <div class="library-header">
+        <button type="button" id="btn-sidebar-library" class="library-title-btn nav-btn" data-view="library">
+          <svg class="ico" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5v15"/><path d="M10 4.5v15"/><path d="M15 5 19.5 19.5"/></svg>
+          <span data-i18n="your_library">Моя медиатека</span>
+        </button>
         <button type="button" id="btn-new-playlist" class="icon-btn sm" title="Создать плейлист" data-i18n-title="tip_new_playlist">
-          <svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+          <svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
         </button>
       </div>
-      <div id="sidebar-playlists" class="sidebar-playlists"></div>
 
-      <div class="sidebar-footer">
-        <nav class="nav-list nav-secondary" aria-label="Аккаунт и настройки" data-i18n-aria="aria_nav_secondary">
-          <button type="button" class="nav-btn" data-view="account">
-            <span class="nav-ico" aria-hidden="true">
-              <svg class="ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="square" stroke-linejoin="miter"><circle cx="12" cy="8.2" r="3.6"/><path d="M4.5 19.5c.8-3.6 3.5-5.5 7.5-5.5s6.7 1.9 7.5 5.5"/></svg>
-            </span>
-            <span data-i18n="nav_account">Аккаунт</span>
-          </button>
-          <button type="button" class="nav-btn" data-view="settings">
-            <span class="nav-ico" aria-hidden="true">
-              <svg class="ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="square" stroke-linejoin="miter"><path d="M4 7h10"/><path d="M18 7h2"/><circle cx="16" cy="7" r="2"/><path d="M4 12h3"/><path d="M11 12h9"/><circle cx="9" cy="12" r="2"/><path d="M4 17h11"/><path d="M19 17h1"/><circle cx="17" cy="17" r="2"/></svg>
-            </span>
-            <span data-i18n="nav_settings">Настройки</span>
-          </button>
-        </nav>
-        <div class="sidebar-actions">
-          <button type="button" id="btn-open-url" class="btn-surface full sm">
-            <svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="square" stroke-linejoin="miter"><path d="M9.5 14.5 14.5 9.5"/><path d="M11 7.5 13.8 4.7a3.8 3.8 0 0 1 5.4 5.4l-2.8 2.8"/><path d="M13 16.5l-2.8 2.8a3.8 3.8 0 0 1-5.4-5.4l2.8-2.8"/></svg>
-            <span data-i18n="paste_url">Открыть URL</span>
-          </button>
-        </div>
+      <div class="library-pills" role="group" aria-label="Фильтры медиатеки" data-i18n-aria="your_library">
+        <button type="button" class="lib-pill" data-sb-filter="playlists" data-i18n="playlists">Плейлисты</button>
+        <button type="button" class="lib-pill" data-sb-jump="history" data-i18n="lib_history">История</button>
+        <button type="button" class="lib-pill" data-sb-jump="queue"><span data-i18n="nav_queue">Очередь</span> <span id="queue-count-badge" class="pill-count">0</span></button>
       </div>
+
+      <div id="sidebar-playlists" class="sidebar-playlists"></div>
     </aside>
 
     <main id="main">
       <section id="view-search" class="view active">
         <div class="view-header search-header">
-          <div class="search-box">
-            <span class="search-ico" aria-hidden="true">
-              <svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="square"><circle cx="10.5" cy="10.5" r="6.25"/><path d="M15.4 15.4 20 20"/></svg>
-            </span>
-            <input id="search-input" type="text" autocomplete="off" spellcheck="false"
-              placeholder="Треки, плейлисты, исполнители..." data-i18n-placeholder="search_placeholder" />
-            <button type="button" id="btn-search-clear" class="icon-btn sm hidden" title="Очистить" data-i18n-title="tip_clear">
-              <svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square"><path d="M17.5 6.5 6.5 17.5"/><path d="M6.5 6.5 17.5 17.5"/></svg>
-            </button>
-          </div>
           <div class="seg-control" id="search-kind-seg">
             <button type="button" class="seg-btn active" data-kind="tracks" data-i18n="tracks">Треки</button>
             <button type="button" class="seg-btn" data-kind="playlists" data-i18n="playlists">Плейлисты</button>
@@ -100,7 +97,7 @@
         </div>
         <div id="drilldown-bar" class="drilldown-bar hidden">
           <button type="button" id="btn-drilldown-back" class="btn-surface sm">
-            <svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square"><path d="M14.5 6 8.5 12l6 6"/></svg>
+            <svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6 8.5 12l6 6"/></svg>
             <span data-i18n="back">Назад</span>
           </button>
           <span id="drilldown-title" class="drilldown-title"></span>
@@ -162,60 +159,94 @@
 
     <aside id="drawer" class="drawer hidden">
       <div class="drawer-header">
-        <div class="seg-control" id="drawer-seg">
+        <div class="seg-control drawer-tabs" id="drawer-seg">
           <button type="button" class="seg-btn" data-tab="now" data-i18n="now_playing">Сейчас</button>
           <button type="button" class="seg-btn active" data-tab="lyrics" data-i18n="lyrics">Текст</button>
           <button type="button" class="seg-btn" data-tab="queue" data-i18n="up_next">Далее</button>
         </div>
         <button type="button" id="btn-drawer-close" class="icon-btn sm" title="Закрыть" data-i18n-title="tip_close">
-          <svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square"><path d="M17.5 6.5 6.5 17.5"/><path d="M6.5 6.5 17.5 17.5"/></svg>
+          <svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17.5 6.5 6.5 17.5"/><path d="M6.5 6.5 17.5 17.5"/></svg>
         </button>
       </div>
       <div id="drawer-body" class="drawer-body scroll-area"></div>
     </aside>
   </div>
 
+  <nav id="mobile-nav" class="mobile-nav" aria-label="Основная навигация" data-i18n-aria="aria_nav_primary">
+    <button type="button" class="nav-btn active" data-view="search">
+      <span class="nav-ico" aria-hidden="true">
+        <svg class="ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.6 15.6 20 20"/></svg>
+      </span>
+      <span data-i18n="nav_search">Поиск</span>
+    </button>
+    <button type="button" class="nav-btn" data-view="library">
+      <span class="nav-ico" aria-hidden="true">
+        <svg class="ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5v15"/><path d="M10 4.5v15"/><path d="M15 5 19.5 19.5"/></svg>
+      </span>
+      <span data-i18n="nav_library">Медиатека</span>
+    </button>
+    <button type="button" class="nav-btn" data-view="queue">
+      <span class="nav-ico" aria-hidden="true">
+        <svg class="ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5h16"/><path d="M4 12h16"/><path d="M4 17.5h9.5"/><polygon points="17 14.8 21 17.5 17 20.2" fill="currentColor" stroke="none"/></svg>
+      </span>
+      <span data-i18n="nav_queue">Очередь</span>
+      <span class="pill-count mobile-queue-count">0</span>
+    </button>
+    <button type="button" class="nav-btn" data-view="account">
+      <span class="nav-ico" aria-hidden="true">
+        <svg class="ico" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.2" r="3.6"/><path d="M4.8 19.5c.9-3.5 3.5-5.3 7.2-5.3s6.3 1.8 7.2 5.3"/></svg>
+      </span>
+      <span data-i18n="nav_account">Аккаунт</span>
+    </button>
+    <button type="button" class="nav-btn" data-view="settings">
+      <span class="nav-ico" aria-hidden="true">
+        <svg class="ico" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10"/><path d="M18 7h2"/><circle cx="16" cy="7" r="2"/><path d="M4 12h3"/><path d="M11 12h9"/><circle cx="9" cy="12" r="2"/><path d="M4 17h11"/><path d="M19 17h1"/><circle cx="17" cy="17" r="2"/></svg>
+      </span>
+      <span data-i18n="nav_settings">Настройки</span>
+    </button>
+  </nav>
+
   <footer id="player-bar">
     <button type="button" id="btn-focus-exit" class="focus-exit-btn" title="Выйти (Esc)" data-i18n-title="tip_focus_exit">
-      <svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square"><path d="M14.5 6 8.5 12l6 6"/></svg>
+      <svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6 8.5 12l6 6"/></svg>
       <span data-i18n="back">Назад</span>
     </button>
     <button type="button" id="btn-mobile-collapse" class="mobile-collapse-btn" title="Свернуть" data-i18n-title="tip_collapse">
-      <svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg>
+      <svg class="ico" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg>
     </button>
 
     <div class="player-left">
       <div id="player-cover" class="cover-art sm clickable-cover" title="Режим прослушивания" data-i18n-title="tip_focus_mode">
-        <svg class="ico placeholder-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2"/></svg>
+        <svg class="ico placeholder-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2"/></svg>
       </div>
       <div class="player-meta">
         <div id="player-title" class="player-title" data-i18n="nothing_playing">Не воспроизводится</div>
         <div id="player-artist" class="player-artist">cloudplay</div>
       </div>
       <button type="button" id="btn-player-like" class="icon-btn" title="Нравится" data-i18n-title="tip_like">
-        <svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="square" stroke-linejoin="miter"><path d="M12 20.2 4.3 12.9a4.9 4.9 0 0 1 0-7 4.7 4.7 0 0 1 6.8 0l.9.9.9-.9a4.7 4.7 0 0 1 6.8 0 4.9 4.9 0 0 1 0 7L12 20.2Z"/></svg>
+        <svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.2 4.3 12.9a4.9 4.9 0 0 1 0-7 4.7 4.7 0 0 1 6.8 0l.9.9.9-.9a4.7 4.7 0 0 1 6.8 0 4.9 4.9 0 0 1 0 7L12 20.2Z"/></svg>
       </button>
       <button type="button" id="btn-player-save" class="icon-btn hide-mini" title="Скачать трек" data-i18n-title="tip_download">
-        <svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="square" stroke-linejoin="miter"><path d="M12 4v10.5"/><path d="M8 11l4 4 4-4"/><path d="M4.5 17.5V20h15v-2.5"/></svg>
+        <svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 8.2v6.6"/><path d="m9.2 12.4 2.8 2.8 2.8-2.8"/></svg>
       </button>
     </div>
 
     <div class="player-center">
       <div class="player-controls">
-        <button type="button" id="btn-shuffle" class="icon-btn sm hide-mini" title="Перемешать" data-i18n-title="tip_shuffle">
-          <svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="square" stroke-linejoin="miter"><path d="M3.5 7h4.2l8.6 10h4.2"/><path d="M18 14.5 20.5 17 18 19.5"/><path d="M20.5 7h-4.2l-2.4 2.8"/><path d="M3.5 17h4.2l2.4-2.8"/><path d="M18 4.5 20.5 7 18 9.5"/></svg>
+        <button type="button" id="btn-shuffle" class="icon-btn sm dot-indicator hide-mini" title="Перемешать" data-i18n-title="tip_shuffle">
+          <svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7h4l8.8 10h4.2"/><path d="M18 14.5 20.5 17 18 19.5"/><path d="M20.5 7h-4.2l-2.2 2.6"/><path d="M3.5 17h4l2.2-2.6"/><path d="M18 4.5 20.5 7 18 9.5"/></svg>
         </button>
         <button type="button" id="btn-prev" class="icon-btn" title="Предыдущий" data-i18n-title="tip_prev">
-          <svg class="ico" viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><rect x="5" y="5.5" width="2" height="13"/><polygon points="18.5 5.5 9 12 18.5 18.5"/></svg>
+          <svg class="ico" viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><rect x="4.5" y="5.5" width="2.2" height="13" rx="1"/><path d="M18.8 6.1a.9.9 0 0 0-1.38-.76l-8.4 5.9a.9.9 0 0 0 0 1.48l8.4 5.9a.9.9 0 0 0 1.38-.76V6.1Z"/></svg>
         </button>
         <button type="button" id="btn-play" class="btn-play" title="Воспроизведение / Пауза" data-i18n-title="tip_play_pause">
-          <svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><polygon points="7.5 5 19.5 12 7.5 19"/></svg>
+          <svg class="ico" viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><path d="M8.1 5.2a1 1 0 0 0-1.5.87v11.86a1 1 0 0 0 1.5.87l10.6-5.93a1 1 0 0 0 0-1.74L8.1 5.2Z"/></svg>
         </button>
         <button type="button" id="btn-next" class="icon-btn" title="Следующий" data-i18n-title="tip_next">
-          <svg class="ico" viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><polygon points="5.5 5.5 15 12 5.5 18.5"/><rect x="17" y="5.5" width="2" height="13"/></svg>
+          <svg class="ico" viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><path d="M5.2 6.1a.9.9 0 0 1 1.38-.76l8.4 5.9a.9.9 0 0 1 0 1.48l-8.4 5.9a.9.9 0 0 1-1.38-.76V6.1Z"/><rect x="17.3" y="5.5" width="2.2" height="13" rx="1"/></svg>
         </button>
-        <button type="button" id="btn-repeat" class="icon-btn sm hide-mini" title="Повтор" data-i18n-title="tip_repeat">
-          <svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="square" stroke-linejoin="miter"><path d="M17.5 3.5 20.5 6.5l-3 3"/><path d="M4 11.5V6.5h16.5"/><path d="M6.5 20.5 3.5 17.5l3-3"/><path d="M20 12.5v5H3.5"/></svg>
+        <button type="button" id="btn-repeat" class="icon-btn sm dot-indicator hide-mini" title="Повтор" data-i18n-title="tip_repeat">
+          <svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m17.5 3.5 3 3-3 3"/><path d="M4 11.5V8a1.5 1.5 0 0 1 1.5-1.5h15"/><path d="m6.5 20.5-3-3 3-3"/><path d="M20 12.5V16a1.5 1.5 0 0 1-1.5 1.5h-15"/></svg>
         </button>
       </div>
       <div class="timeline-row">
@@ -231,24 +262,27 @@
     <div class="player-right">
       <button type="button" id="btn-eq" class="chip-btn hide-mini" title="Эквалайзер (E)" data-i18n-title="tip_eq">EQ: Flat</button>
       <button type="button" id="btn-viz" class="chip-btn hide-mini" title="Визуализатор (V)" data-i18n-title="tip_viz">Wave</button>
-      <button type="button" id="btn-lyrics" class="icon-btn hide-mini" title="Текст песни" data-i18n-title="tip_lyrics">
-        <svg class="ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="square"><path d="M4.5 6.5h15"/><path d="M4.5 11.5h11"/><path d="M4.5 16.5h13"/><path d="M18.5 14v5.5"/></svg>
+      <button type="button" id="btn-drawer-now" class="icon-btn dot-indicator hide-mini" title="Экран «Сейчас играет»" data-i18n-title="tip_now_playing">
+        <svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4.5" width="16" height="15" rx="2.5"/><polygon points="10.2 9.2 15.6 12 10.2 14.8" fill="currentColor" stroke="none"/></svg>
+      </button>
+      <button type="button" id="btn-lyrics" class="icon-btn dot-indicator hide-mini" title="Текст песни" data-i18n-title="tip_lyrics">
+        <svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3.5" width="6" height="10.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v2.8"/><path d="M9 20.8h6"/></svg>
         <span class="focus-lyrics-lbl" data-i18n="lyrics">Текст</span>
       </button>
-      <button type="button" id="btn-drawer-queue" class="icon-btn hide-mini" title="Очередь" data-i18n-title="tip_queue">
-        <svg class="ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="square"><path d="M4 6.5h16"/><path d="M4 12h16"/><path d="M4 17.5h10"/><polygon points="17.5 15 21 17.5 17.5 20" fill="currentColor" stroke="none"/></svg>
+      <button type="button" id="btn-drawer-queue" class="icon-btn dot-indicator hide-mini" title="Очередь" data-i18n-title="tip_queue">
+        <svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5h16"/><path d="M4 12h16"/><path d="M4 17.5h9.5"/><polygon points="17 14.8 21 17.5 17 20.2" fill="currentColor" stroke="none"/></svg>
       </button>
       <div class="vol-wrap hide-mini">
         <button type="button" id="btn-mute" class="icon-btn sm" title="Громкость" data-i18n-title="tip_volume">
-          <svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="square" stroke-linejoin="miter"><polygon points="4 9.5 8 9.5 13 5.5 13 18.5 8 14.5 4 14.5"/><path d="M16.5 9a4.2 4.2 0 0 1 0 6"/><path d="M19.5 6.5a8 8 0 0 1 0 11"/></svg>
+          <svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="4 9.5 8 9.5 13 5.5 13 18.5 8 14.5 4 14.5"/><path d="M16.5 9a4.2 4.2 0 0 1 0 6"/><path d="M19.3 6.5a8 8 0 0 1 0 11"/></svg>
         </button>
         <input id="vol-slider" type="range" min="0" max="100" value="80" aria-label="Громкость" data-i18n-aria="tip_volume" />
       </div>
       <button type="button" id="btn-mini" class="icon-btn" title="Мини-плеер (M)" data-i18n-title="tip_mini">
-        <svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="square"><rect x="3.5" y="5" width="17" height="14"/><rect x="11.5" y="12" width="6.5" height="4.5" fill="currentColor" stroke="none"/></svg>
+        <svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2"/><rect x="11.5" y="11.5" width="6.5" height="5" rx="1" fill="currentColor" stroke="none"/></svg>
       </button>
       <button type="button" id="btn-tray" class="icon-btn hide-mini" title="Свернуть в трей" data-i18n-title="tip_tray">
-        <svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="square"><path d="M12 5v10"/><path d="M8.5 11.5 12 15l3.5-3.5"/><path d="M5 19h14"/></svg>
+        <svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v10"/><path d="M8.5 11.5 12 15l3.5-3.5"/><path d="M5 19h14"/></svg>
       </button>
     </div>
   </footer>
@@ -258,7 +292,7 @@
       <div class="modal-head">
         <h3 id="modal-title"></h3>
         <button type="button" id="modal-close" class="icon-btn sm" title="Закрыть" data-i18n-title="tip_close">
-          <svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square"><path d="M17.5 6.5 6.5 17.5"/><path d="M6.5 6.5 17.5 17.5"/></svg>
+          <svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17.5 6.5 6.5 17.5"/><path d="M6.5 6.5 17.5 17.5"/></svg>
         </button>
       </div>
       <div id="modal-body"></div>
@@ -274,12 +308,14 @@
       <div id="dl-progress-fill" class="dl-progress-fill"></div>
     </div>
     <button type="button" id="btn-dl-folder" class="icon-btn sm" title="Открыть папку" data-i18n-title="open_folder">
-      <svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="square"><path d="M3.5 6.5h6l2 2.5h9v10h-17z"/></svg>
+      <svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6.5h6l2 2.5h9v10h-17z"/></svg>
     </button>
     <button type="button" id="btn-dl-cancel" class="icon-btn sm" title="Отмена" data-i18n-title="cancel">
-      <svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square"><path d="M17.5 6.5 6.5 17.5"/><path d="M6.5 6.5 17.5 17.5"/></svg>
+      <svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17.5 6.5 6.5 17.5"/><path d="M6.5 6.5 17.5 17.5"/></svg>
     </button>
   </div>
+
+  <div id="context-menu" class="context-menu hidden" role="menu"></div>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
