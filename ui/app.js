@@ -1,7 +1,7 @@
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 
-const APP_VERSION = "0.2.15";
+const APP_VERSION = "0.2.16";
 
 // ── i18n (RU / EN) ───────────────────────────────────────────────────────────
 const I18N = {
@@ -741,9 +741,139 @@ function applyI18n() {
 }
 
 // ── Disciplined Adaptive Cover-Art Accent Engine ─────────────────────────────
-let vizColorPlayed = "#1ed760";
-let vizColorReflect = "rgba(30, 215, 96, 0.28)";
+let vizColorPlayed = "#22d3ee";
+let vizColorReflect = "rgba(34, 211, 238, 0.34)";
 let lastAccentTrackId = null;
+
+// ── Pre-Blurred Reactive Backdrop Engine ─────────────────────────────────────
+const bgCanvasState = {
+  elA: null,
+  elB: null,
+  activeSlot: "a",
+  hasArtwork: false,
+  smoothEnergy: 0,
+  phase: 0,
+  settled: true,
+  lastTickMs: 0,
+};
+const bgReducedMotionQuery = window.matchMedia
+  ? window.matchMedia("(prefers-reduced-motion: reduce)")
+  : null;
+
+function getBackdropCanvases() {
+  if (!bgCanvasState.elA) bgCanvasState.elA = document.getElementById("bg-canvas-a");
+  if (!bgCanvasState.elB) bgCanvasState.elB = document.getElementById("bg-canvas-b");
+  return bgCanvasState.elA && bgCanvasState.elB ? [bgCanvasState.elA, bgCanvasState.elB] : null;
+}
+
+function updateBackdropArtwork(img) {
+  const pair = getBackdropCanvases();
+  if (!pair) return;
+  const [elA, elB] = pair;
+
+  if (!img) {
+    elA.classList.remove("active");
+    elB.classList.remove("active");
+    bgCanvasState.hasArtwork = false;
+    bgCanvasState.smoothEnergy = 0;
+    bgCanvasState.settled = true;
+    elA.style.transform = "scale(1.04) translate3d(0px, 0px, 0px)";
+    elB.style.transform = "scale(1.04) translate3d(0px, 0px, 0px)";
+    return;
+  }
+
+  const target = bgCanvasState.activeSlot === "a" ? elB : elA;
+  const prev = bgCanvasState.activeSlot === "a" ? elA : elB;
+
+  if (target.width !== 160 || target.height !== 90) {
+    target.width = 160;
+    target.height = 90;
+  }
+  const ctx = target.getContext("2d");
+  if (!ctx) return;
+
+  ctx.clearRect(0, 0, target.width, target.height);
+  const canFilter = typeof ctx.filter === "string";
+  try {
+    if (canFilter) {
+      ctx.filter = "blur(16px) saturate(1.55) brightness(0.78)";
+      ctx.drawImage(img, -18, -18, 196, 126);
+      ctx.filter = "none";
+    } else {
+      ctx.drawImage(img, -18, -18, 196, 126);
+      ctx.fillStyle = "rgba(6, 12, 20, 0.24)";
+      ctx.fillRect(0, 0, target.width, target.height);
+    }
+  } catch (_) {
+    try { ctx.filter = "none"; } catch (__) {}
+    ctx.drawImage(img, -18, -18, 196, 126);
+    ctx.fillStyle = "rgba(6, 12, 20, 0.24)";
+    ctx.fillRect(0, 0, target.width, target.height);
+  }
+
+  target.style.transform = "scale(1.04) translate3d(0px, 0px, 0px)";
+  target.classList.add("active");
+  prev.classList.remove("active");
+  bgCanvasState.activeSlot = bgCanvasState.activeSlot === "a" ? "b" : "a";
+  bgCanvasState.hasArtwork = true;
+  bgCanvasState.settled = false;
+  bgCanvasState.lastTickMs = performance.now();
+}
+
+function updateBackdropMotion() {
+  if (document.hidden || !bgCanvasState.hasArtwork) return;
+  const pair = getBackdropCanvases();
+  if (!pair) return;
+  const activeCanvas = bgCanvasState.activeSlot === "a" ? pair[0] : pair[1];
+
+  if (bgReducedMotionQuery?.matches) {
+    if (!bgCanvasState.settled) {
+      activeCanvas.style.transform = "scale(1.04) translate3d(0px, 0px, 0px)";
+      bgCanvasState.smoothEnergy = 0;
+      bgCanvasState.settled = true;
+    }
+    return;
+  }
+
+  if (appState?.status !== "Playing") {
+    if (!bgCanvasState.settled) {
+      bgCanvasState.smoothEnergy *= 0.88;
+      if (bgCanvasState.smoothEnergy < 0.005) {
+        bgCanvasState.smoothEnergy = 0;
+        activeCanvas.style.transform = "scale(1.04) translate3d(0px, 0px, 0px)";
+        bgCanvasState.settled = true;
+      } else {
+        const s = 1.04 + bgCanvasState.smoothEnergy * 0.045;
+        activeCanvas.style.transform = `scale(${s.toFixed(4)}) translate3d(0px, 0px, 0px)`;
+      }
+    }
+    return;
+  }
+
+  const now = performance.now();
+  const rawDt = bgCanvasState.lastTickMs > 0 ? (now - bgCanvasState.lastTickMs) / 1000 : 0.033;
+  const dt = Math.min(0.1, Math.max(0.001, rawDt));
+  bgCanvasState.lastTickMs = now;
+  bgCanvasState.phase += dt;
+  bgCanvasState.settled = false;
+
+  let bassSum = 0;
+  const bands = 11;
+  for (let i = 0; i < bands; i++) {
+    bassSum += spectrumBars[i] || 0;
+  }
+  const avgEnergy = (bassSum / bands) / 100;
+  const target = avgEnergy > 0.01
+    ? Math.min(1, avgEnergy * 1.15)
+    : (Math.sin(bgCanvasState.phase * 0.55) * 0.5 + 0.5) * 0.55;
+
+  bgCanvasState.smoothEnergy = bgCanvasState.smoothEnergy * 0.88 + target * 0.12;
+
+  const scale = 1.04 + bgCanvasState.smoothEnergy * 0.045;
+  const driftX = Math.sin(bgCanvasState.phase * 0.34) * 10;
+  const driftY = Math.cos(bgCanvasState.phase * 0.27) * 7.5;
+  activeCanvas.style.transform = `scale(${scale.toFixed(4)}) translate3d(${driftX.toFixed(2)}px, ${driftY.toFixed(2)}px, 0)`;
+}
 
 function hslToRgb(h, s, l) {
   h = ((h % 360) + 360) % 360;
@@ -801,18 +931,19 @@ function applyAccentTheme(rgbMain, rgbBright, rgbHover) {
   root.setProperty("--accent-hover", hexHover);
   root.setProperty("--accent-ink", ink);
   root.setProperty("--accent-rgb", `${rgbMain[0]}, ${rgbMain[1]}, ${rgbMain[2]}`);
+  root.setProperty("--accent-soft", `rgba(${rgbMain[0]}, ${rgbMain[1]}, ${rgbMain[2]}, 0.16)`);
 
   vizColorPlayed = hexMain;
-  vizColorReflect = `rgba(${rgbMain[0]}, ${rgbMain[1]}, ${rgbMain[2]}, 0.28)`;
+  vizColorReflect = `rgba(${rgbMain[0]}, ${rgbMain[1]}, ${rgbMain[2]}, 0.34)`;
   lastVizKey = "";
 }
 
 function applyDefaultTheme() {
-  applyAccentTheme([30, 215, 96], [59, 228, 119], [26, 188, 84]);
+  applyAccentTheme([34, 211, 238], [94, 234, 212], [6, 182, 212]);
 }
 
 function applyMonochromeTheme() {
-  applyAccentTheme([224, 224, 224], [240, 240, 240], [198, 198, 198]);
+  applyAccentTheme([186, 230, 253], [224, 242, 254], [125, 211, 252]);
 }
 
 function extractAndApplyCoverTheme(img) {
@@ -836,9 +967,9 @@ function extractAndApplyCoverTheme(img) {
       const max = Math.max(r, g, b), min = Math.min(r, g, b);
       const l = (max + min) / 2;
       const d = max - min;
-      if (d < 0.05 || l < 0.12 || l > 0.90) continue;
+      if (d < 0.035 || l < 0.08 || l > 0.93) continue;
       const s = d / (1 - Math.abs(2 * l - 1));
-      if (s < 0.24) continue;
+      if (s < 0.14) continue;
 
       let h = 0;
       if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
@@ -846,7 +977,7 @@ function extractAndApplyCoverTheme(img) {
       else h = ((r - g) / d + 4) * 60;
 
       const bin = Math.floor(h / (360 / BINS)) % BINS;
-      const w = Math.pow(s, 1.5) * (1 - Math.abs(l - 0.50) * 1.15);
+      const w = Math.pow(s, 1.35) * (1 - Math.abs(l - 0.50) * 1.05);
       if (w > 0) {
         weights[bin] += w;
         hueSum[bin] += h * w;
@@ -855,7 +986,7 @@ function extractAndApplyCoverTheme(img) {
       }
     }
 
-    if (vibrantCount < 18) {
+    if (vibrantCount < 6) {
       applyMonochromeTheme();
       return;
     }
@@ -870,21 +1001,15 @@ function extractAndApplyCoverTheme(img) {
       return;
     }
 
-    let domHue = hueSum[bestBin] / wBest;
-    // Keep accent disciplined and legible; avoid purple-on-dark cliche
-    if (domHue >= 250 && domHue <= 312) {
-      applyDefaultTheme();
-      return;
-    }
-
-    const domSat = Math.min(0.68, Math.max(0.46, satSum[bestBin] / wBest));
-    let mainL = 0.56;
+    const domHue = hueSum[bestBin] / wBest;
+    const domSat = Math.min(0.84, Math.max(0.56, (satSum[bestBin] / wBest) * 1.12));
+    let mainL = 0.58;
     let rgbMain = hslToRgb(domHue, domSat, mainL);
     const bestInkCr = (rgb) => Math.max(contrastRatioRgb(rgb, WCAG_DARK_INK), contrastRatioRgb(rgb, WCAG_LIGHT_INK));
-    if (bestInkCr(rgbMain) < 5.0) {
-      for (let l = 0.58; l <= 0.78; l += 0.02) {
+    if (bestInkCr(rgbMain) < 4.8) {
+      for (let l = 0.60; l <= 0.78; l += 0.02) {
         const cand = hslToRgb(domHue, domSat, l);
-        if (contrastRatioRgb(cand, WCAG_DARK_INK) >= 5.0) {
+        if (contrastRatioRgb(cand, WCAG_DARK_INK) >= 4.8) {
           mainL = l;
           rgbMain = cand;
           break;
@@ -892,14 +1017,14 @@ function extractAndApplyCoverTheme(img) {
       }
     }
 
-    let brightL = Math.min(0.82, mainL + 0.08);
-    let rgbBright = hslToRgb(domHue, Math.min(0.74, domSat + 0.04), brightL);
-    while (contrastRatioRgb(rgbBright, WCAG_ACTIVE_SURFACE) < 5.0 && brightL < 0.86) {
+    let brightL = Math.min(0.84, mainL + 0.10);
+    let rgbBright = hslToRgb(domHue, Math.min(0.88, domSat + 0.04), brightL);
+    while (contrastRatioRgb(rgbBright, WCAG_ACTIVE_SURFACE) < 5.0 && brightL < 0.88) {
       brightL += 0.02;
-      rgbBright = hslToRgb(domHue, Math.min(0.74, domSat + 0.04), brightL);
+      rgbBright = hslToRgb(domHue, Math.min(0.88, domSat + 0.04), brightL);
     }
 
-    const rgbHover = hslToRgb(domHue, domSat, Math.max(0.42, mainL - 0.06));
+    const rgbHover = hslToRgb(domHue, domSat, Math.max(0.42, mainL - 0.07));
     applyAccentTheme(rgbMain, rgbBright, rgbHover);
   } catch (_) {
     applyDefaultTheme();
@@ -913,6 +1038,7 @@ function updateTrackAccent(track) {
 
   if (!track || !track.artwork_url) {
     applyDefaultTheme();
+    updateBackdropArtwork(null);
     return;
   }
 
@@ -922,12 +1048,14 @@ function updateTrackAccent(track) {
   img.onload = () => {
     if ((appState?.current_track?.id || appState?.current_track?.title) === tid) {
       extractAndApplyCoverTheme(img);
+      updateBackdropArtwork(img);
       drawVisualizer();
     }
   };
   img.onerror = () => {
     if ((appState?.current_track?.id || appState?.current_track?.title) === tid) {
       applyDefaultTheme();
+      updateBackdropArtwork(null);
     }
   };
   img.src = hi;
@@ -2748,15 +2876,19 @@ function drawVisualizer() {
     ctx.fillStyle = "rgba(255, 255, 255, 0.18)";
     fillRoundedBar(ctx, 0, cy - th / 2, w, th, th / 2);
     if (progress > 0) {
-      ctx.fillStyle = hoverBit ? vizColorPlayed : "#ffffff";
+      ctx.fillStyle = vizColorPlayed;
       fillRoundedBar(ctx, 0, cy - th / 2, w * progress, th, th / 2);
     }
     if (hoverBit && dur > 0) {
       const px = Math.min(w - 5.5 * dpr, Math.max(5.5 * dpr, Math.round(w * progress)));
+      ctx.save();
+      ctx.shadowColor = vizColorPlayed;
+      ctx.shadowBlur = 10 * dpr;
       ctx.beginPath();
       ctx.arc(px, cy, 5.5 * dpr, 0, Math.PI * 2);
       ctx.fillStyle = "#ffffff";
       ctx.fill();
+      ctx.restore();
     }
     return;
   }
@@ -2775,19 +2907,23 @@ function drawVisualizer() {
     const x = i * (barW + gap);
     const played = progress > 0 && (i / barsCount) <= progress;
 
-    ctx.fillStyle = played ? (hoverBit ? vizColorPlayed : "#ffffff") : "rgba(255, 255, 255, 0.22)";
+    ctx.fillStyle = played ? vizColorPlayed : "rgba(255, 255, 255, 0.22)";
     fillRoundedBar(ctx, x, midY - topH, barW, topH, rad);
-    ctx.fillStyle = played ? (hoverBit ? vizColorReflect : "rgba(255, 255, 255, 0.30)") : "rgba(255, 255, 255, 0.08)";
+    ctx.fillStyle = played ? vizColorReflect : "rgba(255, 255, 255, 0.10)";
     fillRoundedBar(ctx, x, midY + 1 * dpr, barW, botH, rad);
   }
 
   if (dur > 0 && progress >= 0 && progress <= 1) {
     const px = Math.min(w - 5 * dpr, Math.max(5 * dpr, Math.round(w * progress)));
     if (hoverBit) {
+      ctx.save();
+      ctx.shadowColor = vizColorPlayed;
+      ctx.shadowBlur = 10 * dpr;
       ctx.beginPath();
       ctx.arc(px, midY, 5 * dpr, 0, Math.PI * 2);
       ctx.fillStyle = "#ffffff";
       ctx.fill();
+      ctx.restore();
     } else if (progress > 0 && progress < 1) {
       ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
       ctx.fillRect(px - dpr * 0.75, 1 * dpr, 1.5 * dpr, h - 2 * dpr);
@@ -3607,6 +3743,7 @@ async function boot() {
       if (showRemainingTime) updateTotalTimeLabel();
     }
     drawVisualizer();
+    updateBackdropMotion();
     updateActiveLyricLine();
   });
 

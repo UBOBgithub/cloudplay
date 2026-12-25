@@ -7,6 +7,11 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body data-view="search">
+  <div id="bg-backdrop" class="bg-backdrop" aria-hidden="true">
+    <canvas id="bg-canvas-a" class="bg-canvas active"></canvas>
+    <canvas id="bg-canvas-b" class="bg-canvas"></canvas>
+    <div class="bg-scrim"></div>
+  </div>
   <header id="top-bar" class="top-bar">
     <div class="top-left">
       <button type="button" id="btn-brand-home" class="brand-logo-btn" title="cloudplay" data-i18n-title="nav_home">

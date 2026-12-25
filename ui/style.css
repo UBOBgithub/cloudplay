@@ -108,53 +108,62 @@
 }
 
 :root {
-  /* Spotify Desktop Surface Hierarchy: Pure Black Gutter + Borderless Charcoal Panels */
-  --bg-void: #000000;
-  --bg-panel: #121212;
-  --bg-elevated: #181818;
-  --bg-highlight: #1f1f1f;
-  --bg-press: #2a2a2a;
-  --bg-input: #242424;
-  --bg-popover: #282828;
+  /* Concept 2: Airy Liquid Glass (Apple Music / macOS Tahoe) */
+  --bg-void: #050a14;
+  --bg-panel: rgba(14, 20, 30, 0.42);
+  --bg-elevated: rgba(18, 26, 38, 0.46);
+  --bg-highlight: rgba(255, 255, 255, 0.11);
+  --bg-press: rgba(255, 255, 255, 0.19);
+  --bg-input: rgba(255, 255, 255, 0.10);
+  --bg-popover: rgba(14, 20, 30, 0.72);
+
+  /* Liquid Glass Surface Tokens */
+  --glass-bg: rgba(14, 20, 30, 0.42);
+  --glass-bg-strong: rgba(12, 18, 28, 0.56);
+  --glass-pill: rgba(255, 255, 255, 0.11);
+  --glass-pill-hover: rgba(255, 255, 255, 0.19);
+  --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.30), inset 1px 0 0 rgba(255, 255, 255, 0.12), inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+  --glass-border: 1px solid rgba(255, 255, 255, 0.16);
+  --glass-shadow: 0 18px 46px rgba(0, 0, 0, 0.38);
 
   /* Tinted Translucent Layers (Zero Wireframes) */
-  --tint-xs: rgba(255, 255, 255, 0.05);
-  --tint-sm: rgba(255, 255, 255, 0.08);
-  --tint-md: rgba(255, 255, 255, 0.14);
-  --tint-lg: rgba(255, 255, 255, 0.22);
-  --divider: rgba(255, 255, 255, 0.08);
+  --tint-xs: rgba(255, 255, 255, 0.07);
+  --tint-sm: rgba(255, 255, 255, 0.11);
+  --tint-md: rgba(255, 255, 255, 0.18);
+  --tint-lg: rgba(255, 255, 255, 0.25);
+  --divider: rgba(255, 255, 255, 0.12);
 
-  /* Ink (WCAG AAA on #121212 / #000000) */
+  /* Ink (Razor-sharp on luminous blurred album backdrops) */
   --text: #ffffff;
-  --text-muted: #b3b3b3;
-  --text-subtle: #a7a7a7;
+  --text-muted: rgba(255, 255, 255, 0.74);
+  --text-subtle: rgba(255, 255, 255, 0.58);
 
-  /* Dynamic Accent: Defaults to Spotify Emerald, adapts from active cover art */
-  --accent: #1ed760;
-  --accent-bright: #3be477;
-  --accent-hover: #1abc54;
-  --accent-ink: #000000;
-  --accent-rgb: 30, 215, 96;
-  --accent-soft: rgba(var(--accent-rgb), 0.16);
+  /* Dynamic Accent: Defaults to Luminous Cyan-Turquoise, adapts from active cover art */
+  --accent: #22d3ee;
+  --accent-bright: #5eead4;
+  --accent-hover: #06b6d4;
+  --accent-ink: #031318;
+  --accent-rgb: 34, 211, 238;
+  --accent-soft: rgba(34, 211, 238, 0.20);
 
   /* Semantic */
   --danger: #f3727f;
-  --danger-soft: rgba(243, 114, 127, 0.16);
-  --success: #1ed760;
-  --success-soft: rgba(30, 215, 96, 0.16);
+  --danger-soft: rgba(243, 114, 127, 0.18);
+  --success: #22d3ee;
+  --success-soft: rgba(34, 211, 238, 0.20);
 
   /* Radius Scale */
-  --r-xs: 4px;
-  --r-sm: 6px;
-  --r-md: 8px;
-  --r-lg: 12px;
+  --r-xs: 6px;
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 22px;
   --r-pill: 9999px;
 
   /* Elevation Shadows */
-  --shadow-art: 0 8px 24px rgba(0, 0, 0, 0.5);
-  --shadow-fab: 0 8px 18px rgba(0, 0, 0, 0.45);
-  --shadow-popover: 0 16px 36px rgba(0, 0, 0, 0.65);
-  --shadow-modal: 0 24px 60px rgba(0, 0, 0, 0.72);
+  --shadow-art: 0 12px 30px rgba(0, 0, 0, 0.42);
+  --shadow-fab: 0 10px 24px rgba(0, 0, 0, 0.40);
+  --shadow-popover: 0 18px 46px rgba(0, 0, 0, 0.48);
+  --shadow-modal: 0 28px 68px rgba(0, 0, 0, 0.58);
 
   /* Motion */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
@@ -166,11 +175,50 @@
   --mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
 
   /* Layout */
-  --gutter: 8px;
-  --topbar-h: 58px;
-  --sidebar-w: 278px;
-  --player-h: 82px;
+  --gutter: 14px;
+  --topbar-h: 64px;
+  --sidebar-w: 256px;
+  --player-h: 78px;
   --home-wash-rgb: var(--accent-rgb);
+}
+
+/* ==========================================================================
+   FULL-BLEED BLURRED ALBUM BACKDROP (Pre-blurred on Canvas for 60fps)
+   ========================================================================== */
+.bg-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: radial-gradient(circle at 22% 20%, #0d4b63 0%, #071929 52%, #050a14 100%);
+}
+
+.bg-canvas {
+  position: absolute;
+  inset: -6%;
+  width: 112%;
+  height: 112%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.65s ease;
+  will-change: transform, opacity;
+  transform: scale(var(--bg-scale, 1.04)) translate3d(var(--bg-tx, 0px), var(--bg-ty, 0px), 0);
+}
+
+.bg-canvas.active {
+  opacity: 1;
+}
+
+.bg-scrim {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse at 50% 0%,
+    rgba(0, 0, 0, 0.12) 0%,
+    rgba(4, 8, 16, 0.44) 68%,
+    rgba(4, 7, 14, 0.68) 100%
+  );
 }
 
 * {
@@ -279,8 +327,8 @@ input:disabled {
   grid-template-columns: 1fr minmax(280px, 536px) 1fr;
   align-items: center;
   gap: 12px;
-  padding: 0 14px;
-  background: var(--bg-void);
+  padding: 0 16px;
+  background: transparent;
 }
 
 .top-left {
@@ -316,14 +364,18 @@ input:disabled {
 }
 
 .nav-hist-btn {
-  width: 32px;
-  height: 32px;
-  background: var(--bg-panel);
+  width: 34px;
+  height: 34px;
+  background: var(--glass-pill);
+  -webkit-backdrop-filter: blur(28px) saturate(175%);
+  backdrop-filter: blur(28px) saturate(175%);
+  border: var(--glass-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 8px 20px rgba(0, 0, 0, 0.22);
   color: var(--text-muted);
 }
 
 .nav-hist-btn:hover:not(:disabled) {
-  background: var(--bg-highlight);
+  background: var(--glass-pill-hover);
   color: var(--text);
 }
 
@@ -341,11 +393,14 @@ input:disabled {
 }
 
 .home-circle-btn {
-  width: 44px;
-  height: 44px;
+  width: 42px;
+  height: 42px;
   border-radius: 50%;
-  border: none;
-  background: var(--bg-highlight);
+  border: var(--glass-border);
+  background: var(--glass-pill);
+  -webkit-backdrop-filter: blur(28px) saturate(175%);
+  backdrop-filter: blur(28px) saturate(175%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 8px 22px rgba(0, 0, 0, 0.24);
   color: var(--text-muted);
   display: grid;
   place-items: center;
@@ -354,11 +409,12 @@ input:disabled {
   transition:
     background var(--dur-fast) var(--ease-out),
     color var(--dur-fast) var(--ease-out),
-    transform var(--dur-fast) var(--ease-out);
+    transform var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
 }
 
 .home-circle-btn:hover {
-  background: var(--bg-press);
+  background: var(--glass-pill-hover);
   color: var(--text);
   transform: scale(1.04);
 }
@@ -369,6 +425,9 @@ input:disabled {
 
 .home-circle-btn.active {
   color: var(--text);
+  background: rgba(var(--accent-rgb), 0.22);
+  border-color: rgba(var(--accent-rgb), 0.45);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 0 18px rgba(var(--accent-rgb), 0.28);
 }
 
 .top-right {
@@ -380,23 +439,35 @@ input:disabled {
 }
 
 .top-util-btn {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   color: var(--text-muted);
+  background: var(--glass-pill);
+  border: var(--glass-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.top-util-btn:hover {
+  background: var(--glass-pill-hover);
+  color: var(--text);
 }
 
 .top-util-btn.active {
   color: var(--text);
-  background: var(--tint-md);
+  background: rgba(var(--accent-rgb), 0.24);
+  border-color: rgba(var(--accent-rgb), 0.42);
 }
 
 .top-avatar-btn {
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
-  border: none;
-  padding: 3px;
-  background: var(--bg-highlight);
+  border: var(--glass-border);
+  padding: 2px;
+  background: var(--glass-pill);
+  -webkit-backdrop-filter: blur(28px) saturate(175%);
+  backdrop-filter: blur(28px) saturate(175%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 0 16px rgba(var(--accent-rgb), 0.22);
   color: var(--text-muted);
   display: grid;
   place-items: center;
@@ -409,12 +480,12 @@ input:disabled {
 }
 
 .top-avatar-btn:hover {
-  background: var(--bg-press);
+  background: var(--glass-pill-hover);
   transform: scale(1.05);
 }
 
 .top-avatar-btn.active {
-  box-shadow: 0 0 0 2px var(--text);
+  box-shadow: 0 0 0 2px var(--accent), 0 0 18px rgba(var(--accent-rgb), 0.42);
 }
 
 .top-avatar-btn.connected .top-avatar-inner {
@@ -427,7 +498,7 @@ input:disabled {
   width: 100%;
   height: 100%;
   border-radius: 50%;
-  background: var(--bg-press);
+  background: rgba(255, 255, 255, 0.14);
   color: var(--text);
   display: grid;
   place-items: center;
@@ -457,12 +528,13 @@ input:disabled {
    ========================================================================== */
 #app {
   position: relative;
+  z-index: 2;
   display: flex;
-  gap: var(--gutter);
-  padding: 0 var(--gutter);
-  height: calc(100vh - var(--topbar-h) - var(--player-h));
+  gap: 14px;
+  padding: 0;
+  height: calc(100vh - var(--topbar-h));
   width: 100%;
-  background: var(--bg-void);
+  background: transparent;
 }
 
 .mobile-nav {
@@ -470,17 +542,22 @@ input:disabled {
 }
 
 /* ==========================================================================
-   LEFT SIDEBAR (Spotify Pure "Your Library" Panel)
+   LEFT SIDEBAR (Floating Liquid Glass Card)
    ========================================================================== */
 #sidebar {
   width: var(--sidebar-w);
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  padding: 12px 8px 8px;
-  background: var(--bg-panel);
-  border-radius: var(--r-md);
-  gap: 8px;
+  margin: 0 0 104px 14px;
+  padding: 14px 10px 10px;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(28px) saturate(175%);
+  backdrop-filter: blur(28px) saturate(175%);
+  border: var(--glass-border);
+  box-shadow: var(--glass-rim), var(--glass-shadow);
+  border-radius: 22px;
+  gap: 10px;
   overflow: hidden;
 }
 
@@ -577,10 +654,14 @@ input:disabled {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 30px;
+  height: 32px;
   padding: 0 12px;
   border-radius: var(--r-pill);
-  background: var(--bg-highlight);
+  background: var(--glass-pill);
+  -webkit-backdrop-filter: blur(28px) saturate(175%);
+  backdrop-filter: blur(28px) saturate(175%);
+  border: var(--glass-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
   font-size: 11.5px;
   font-weight: 600;
   color: var(--text-muted);
@@ -824,14 +905,8 @@ input:disabled {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: var(--r-md);
-  background-color: var(--bg-panel);
-  background-image: linear-gradient(
-    180deg,
-    rgba(var(--home-wash-rgb), 0.22) 0%,
-    rgba(var(--home-wash-rgb), 0.06) 160px,
-    transparent 300px
-  );
+  border-radius: 0;
+  background: transparent;
 }
 
 .view.has-hero .view-header {
@@ -899,7 +974,7 @@ input:disabled {
   flex-wrap: wrap;
 }
 
-/* Spotify Pill Search Bar */
+/* Liquid Glass Pill Search Bar */
 .search-box {
   flex: 1;
   min-width: 0;
@@ -907,23 +982,29 @@ input:disabled {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 0 8px 0 14px;
-  height: 44px;
+  padding: 0 8px 0 15px;
+  height: 42px;
   border-radius: var(--r-pill);
-  background: var(--bg-highlight);
-  border: 2px solid transparent;
+  background: rgba(255, 255, 255, 0.12);
+  -webkit-backdrop-filter: blur(28px) saturate(175%);
+  backdrop-filter: blur(28px) saturate(175%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 8px 24px rgba(0, 0, 0, 0.22);
   transition:
     background var(--dur-fast) var(--ease-out),
-    border-color var(--dur-fast) var(--ease-out);
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
 }
 
 .search-box:hover {
-  background: var(--bg-press);
+  background: rgba(255, 255, 255, 0.17);
+  border-color: rgba(255, 255, 255, 0.30);
 }
 
 .search-box:focus-within {
-  background: var(--bg-press);
-  border-color: var(--text);
+  background: rgba(16, 24, 36, 0.52);
+  border-color: rgba(var(--accent-rgb), 0.65);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 0 0 3px rgba(var(--accent-rgb), 0.18), 0 10px 28px rgba(0, 0, 0, 0.28);
 }
 
 .search-box input {
@@ -1024,7 +1105,7 @@ input:disabled {
 }
 
 #main .scroll-area {
-  padding: 0 24px 28px;
+  padding: 0 28px 118px;
 }
 
 ::-webkit-scrollbar {
@@ -1093,24 +1174,31 @@ input:disabled {
 
 .quick-tile {
   position: relative;
-  height: 56px;
-  border-radius: var(--r-xs);
+  height: 58px;
+  border-radius: 14px;
   overflow: hidden;
-  background: var(--tint-sm);
+  background: rgba(255, 255, 255, 0.10);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 8px 24px rgba(0, 0, 0, 0.18);
   display: flex;
   align-items: center;
   gap: 12px;
   padding-right: 52px;
   cursor: pointer;
-  transition: background var(--dur-base) var(--ease-out);
+  transition:
+    background var(--dur-base) var(--ease-out),
+    border-color var(--dur-base) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
 }
 
 .quick-tile:hover {
-  background: var(--tint-lg);
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.28);
 }
 
 .quick-tile.playing {
-  background: var(--tint-md);
+  background: rgba(var(--accent-rgb), 0.18);
+  border-color: rgba(var(--accent-rgb), 0.36);
 }
 
 .quick-art {
@@ -1206,11 +1294,12 @@ input:disabled {
 .genre-card {
   position: relative;
   height: 92px;
-  border: none;
-  border-radius: var(--r-md);
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  border-radius: 16px;
   padding: 14px;
   text-align: left;
-  background: var(--genre-bg, #283ea3);
+  background: linear-gradient(135deg, var(--genre-bg, #283ea3) 0%, rgba(12, 18, 28, 0.45) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 10px 24px rgba(0, 0, 0, 0.24);
   color: #ffffff;
   overflow: hidden;
   cursor: pointer;
@@ -1219,11 +1308,14 @@ input:disabled {
   justify-content: flex-start;
   transition:
     filter var(--dur-fast) var(--ease-out),
-    transform var(--dur-fast) var(--ease-out);
+    transform var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
 }
 
 .genre-card:hover {
   filter: brightness(1.12);
+  border-color: rgba(255, 255, 255, 0.34);
+  transform: translateY(-2px);
 }
 
 .genre-card:active {
@@ -1272,35 +1364,39 @@ input:disabled {
 .media-card {
   position: relative;
   background: transparent;
-  border: none;
-  border-radius: var(--r-sm);
+  border: 1px solid transparent;
+  border-radius: 18px;
   padding: 12px;
   cursor: pointer;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  transition: background var(--dur-base) var(--ease-out);
+  transition:
+    background var(--dur-base) var(--ease-out),
+    border-color var(--dur-base) var(--ease-out);
 }
 
 .media-card:hover {
-  background: var(--bg-highlight);
+  background: rgba(255, 255, 255, 0.10);
+  border-color: rgba(255, 255, 255, 0.14);
 }
 
 .media-card.playing {
-  background: var(--tint-xs);
+  background: rgba(var(--accent-rgb), 0.12);
+  border-color: rgba(var(--accent-rgb), 0.24);
 }
 
 .media-card.playing:hover {
-  background: var(--bg-highlight);
+  background: rgba(255, 255, 255, 0.12);
 }
 
 .card-art-wrap {
   position: relative;
   width: 100%;
   aspect-ratio: 1 / 1;
-  border-radius: var(--r-sm);
+  border-radius: 14px;
   overflow: hidden;
-  background: var(--bg-elevated);
+  background: rgba(255, 255, 255, 0.08);
   box-shadow: var(--shadow-art);
 }
 
@@ -1512,7 +1608,11 @@ input:disabled {
 .track-list {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
+  background: rgba(10, 14, 22, 0.34);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 18px;
+  padding: 8px;
 }
 
 .track-row {
@@ -1746,15 +1846,20 @@ input:disabled {
 }
 
 /* ==========================================================================
-   RIGHT DRAWER (Spotify "Now Playing View" / Lyrics / Queue Panel)
+   RIGHT DRAWER (Floating Liquid Glass Panel)
    ========================================================================== */
 .drawer {
   width: 320px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  background: var(--bg-panel);
-  border-radius: var(--r-md);
+  margin: 0 14px 104px 0;
+  background: var(--glass-bg-strong);
+  -webkit-backdrop-filter: blur(28px) saturate(175%);
+  backdrop-filter: blur(28px) saturate(175%);
+  border: var(--glass-border);
+  box-shadow: var(--glass-rim), var(--glass-shadow);
+  border-radius: 22px;
   padding: 14px 14px 0;
   animation: cp-view-in var(--dur-fast) var(--ease-out);
   overflow: hidden;
@@ -1833,18 +1938,30 @@ input:disabled {
 }
 
 /* ==========================================================================
-   PLAYER TRANSPORT BAR (Spotify Bottom Pure-Black Dock)
+   PLAYER TRANSPORT BAR (Floating Liquid Glass Capsule Dock)
    ========================================================================== */
 #player-bar {
-  position: relative;
-  z-index: 3;
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 14px;
+  z-index: 30;
+  width: min(980px, calc(100vw - 36px));
   height: var(--player-h);
+  border-radius: 26px;
   display: grid;
   grid-template-columns: minmax(200px, 1fr) minmax(280px, 1.3fr) minmax(max-content, 1fr);
   align-items: center;
   gap: 16px;
-  padding: 0 16px;
-  background: var(--bg-void);
+  padding: 0 18px;
+  background: var(--glass-bg-strong);
+  -webkit-backdrop-filter: blur(34px) saturate(185%);
+  backdrop-filter: blur(34px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+    0 20px 52px rgba(0, 0, 0, 0.50);
 }
 
 .player-left {
@@ -1898,25 +2015,28 @@ input:disabled {
   gap: 10px;
 }
 
-/* Spotify Iconic White Circular Play/Pause Button */
+/* Adaptive Cover-Color Circular Play/Pause Button */
 .btn-play {
-  width: 34px;
-  height: 34px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
   border: none;
-  background: var(--text);
-  color: var(--bg-void);
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 20px rgba(var(--accent-rgb), 0.48);
   display: grid;
   place-items: center;
   cursor: pointer;
   transition:
     transform var(--dur-fast) var(--ease-out),
-    background var(--dur-fast) var(--ease-out);
+    background var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
 }
 
 .btn-play:hover {
-  transform: scale(1.06);
-  background: #f2f2f2;
+  transform: scale(1.07);
+  background: var(--accent-bright);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 0 26px rgba(var(--accent-rgb), 0.62);
 }
 
 .btn-play:active {
@@ -2006,7 +2126,7 @@ input:disabled {
   margin: 0 4px 0 2px;
 }
 
-/* Spotify Filled Volume Fader (Accent on hover + Thumb appears on hover) */
+/* Adaptive Accent Volume Fader */
 #vol-slider {
   --vol-pct: 80%;
   -webkit-appearance: none;
@@ -2016,10 +2136,10 @@ input:disabled {
   border-radius: var(--r-pill);
   background: linear-gradient(
     to right,
-    #ffffff 0%,
-    #ffffff var(--vol-pct),
-    #4d4d4d var(--vol-pct),
-    #4d4d4d 100%
+    var(--accent) 0%,
+    var(--accent) var(--vol-pct),
+    rgba(255, 255, 255, 0.24) var(--vol-pct),
+    rgba(255, 255, 255, 0.24) 100%
   );
   outline: none;
   cursor: pointer;
@@ -2030,10 +2150,10 @@ input:disabled {
 #vol-slider:active {
   background: linear-gradient(
     to right,
-    var(--accent) 0%,
-    var(--accent) var(--vol-pct),
-    #4d4d4d var(--vol-pct),
-    #4d4d4d 100%
+    var(--accent-bright) 0%,
+    var(--accent-bright) var(--vol-pct),
+    rgba(255, 255, 255, 0.28) var(--vol-pct),
+    rgba(255, 255, 255, 0.28) 100%
   );
 }
 
@@ -2253,10 +2373,13 @@ input:disabled {
   z-index: 70;
   min-width: 214px;
   max-width: 264px;
-  padding: 4px;
-  border-radius: var(--r-sm);
-  background: var(--bg-popover);
-  box-shadow: var(--shadow-popover);
+  padding: 5px;
+  border-radius: 16px;
+  background: var(--glass-bg-strong);
+  -webkit-backdrop-filter: blur(28px) saturate(175%);
+  backdrop-filter: blur(28px) saturate(175%);
+  border: var(--glass-border);
+  box-shadow: var(--glass-rim), var(--shadow-popover);
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -2332,54 +2455,54 @@ input:disabled {
   display: flex;
   align-items: flex-end;
   gap: 24px;
-  padding: 28px 24px 24px;
-  margin: 0 -24px 0;
+  padding: 28px 28px 24px;
+  margin: 0 -28px 0;
   background: linear-gradient(
     180deg,
-    rgba(var(--accent-rgb), 0.48) 0%,
-    rgba(var(--accent-rgb), 0.16) 78%,
-    rgba(18, 18, 18, 0.35) 100%
+    rgba(var(--accent-rgb), 0.18) 0%,
+    rgba(var(--accent-rgb), 0.06) 65%,
+    transparent 100%
   );
 }
 
 .playlist-hero.theme-likes {
   background: linear-gradient(
     180deg,
-    #523b9e 0%,
-    #2a1d54 78%,
-    rgba(18, 18, 18, 0.35) 100%
+    rgba(82, 59, 158, 0.28) 0%,
+    rgba(42, 29, 84, 0.10) 70%,
+    transparent 100%
   );
 }
 
 .playlist-hero.theme-downloaded {
   background: linear-gradient(
     180deg,
-    #0d6a49 0%,
-    #093a29 78%,
-    rgba(18, 18, 18, 0.35) 100%
+    rgba(13, 106, 73, 0.28) 0%,
+    rgba(9, 58, 41, 0.10) 70%,
+    transparent 100%
   );
 }
 
 .playlist-hero.theme-neutral {
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.12) 0%,
-    rgba(255, 255, 255, 0.04) 78%,
-    rgba(18, 18, 18, 0.35) 100%
+    rgba(255, 255, 255, 0.10) 0%,
+    rgba(255, 255, 255, 0.03) 70%,
+    transparent 100%
   );
 }
 
 .hero-mosaic {
   width: 192px;
   height: 192px;
-  border-radius: var(--r-xs);
+  border-radius: 16px;
   overflow: hidden;
   flex-shrink: 0;
   display: grid;
   grid-template-columns: 1fr 1fr;
   grid-template-rows: 1fr 1fr;
-  background: var(--bg-press);
-  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.55);
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 14px 42px rgba(0, 0, 0, 0.45);
 }
 
 .hero-mosaic.single {
@@ -2454,9 +2577,9 @@ input:disabled {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px;
-  padding: 18px 24px 16px;
-  margin: 0 -24px 8px;
-  background: linear-gradient(180deg, rgba(0, 0, 0, 0.28) 0%, rgba(18, 18, 18, 0) 100%);
+  padding: 18px 28px 16px;
+  margin: 0 -28px 8px;
+  background: transparent;
 }
 
 .hero-actions {
@@ -2698,11 +2821,13 @@ input:disabled {
   width: 100%;
   max-width: 780px;
   margin: 0 auto;
-  padding-bottom: 36px;
+  overflow-y: auto;
+  min-height: 0;
+  padding-bottom: 118px;
 }
 
 #main .settings-scroll {
-  padding: 0 24px 36px;
+  padding: 0 28px 118px;
 }
 
 .settings-group {
@@ -2723,8 +2848,10 @@ input:disabled {
 .settings-panel {
   display: flex;
   flex-direction: column;
-  border-radius: var(--r-md);
-  background: var(--bg-elevated);
+  border-radius: 18px;
+  background: var(--glass-bg);
+  border: var(--glass-border);
+  box-shadow: var(--glass-rim), 0 12px 32px rgba(0, 0, 0, 0.26);
   overflow: hidden;
 }
 
@@ -3125,13 +3252,16 @@ input:disabled {
 .modal-card {
   width: 452px;
   max-width: 92vw;
-  border-radius: var(--r-md);
-  background: var(--bg-popover);
+  border-radius: 22px;
+  background: var(--glass-bg-strong);
+  -webkit-backdrop-filter: blur(28px) saturate(175%);
+  backdrop-filter: blur(28px) saturate(175%);
+  border: var(--glass-border);
   padding: 20px;
   display: flex;
   flex-direction: column;
   gap: 16px;
-  box-shadow: var(--shadow-modal);
+  box-shadow: var(--glass-rim), var(--shadow-modal);
   animation: cp-modal-in var(--dur-base) var(--ease-out);
 }
 
@@ -3174,16 +3304,19 @@ input:disabled {
 
 .download-bar {
   position: fixed;
-  bottom: 92px;
+  bottom: 104px;
   right: 18px;
-  z-index: 25;
+  z-index: 35;
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 10px 14px;
-  border-radius: var(--r-md);
-  background: var(--bg-popover);
-  box-shadow: var(--shadow-popover);
+  border-radius: 16px;
+  background: var(--glass-bg-strong);
+  -webkit-backdrop-filter: blur(28px) saturate(175%);
+  backdrop-filter: blur(28px) saturate(175%);
+  border: var(--glass-border);
+  box-shadow: var(--glass-rim), var(--shadow-popover);
   min-width: 290px;
   max-width: 420px;
 }
@@ -3233,7 +3366,7 @@ input:disabled {
 
 .toast {
   position: fixed;
-  bottom: 92px;
+  bottom: 104px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 80;
@@ -3262,13 +3395,21 @@ body.mini-mode #app {
 }
 
 body.mini-mode #player-bar {
+  inset: 0;
+  left: 0;
+  bottom: 0;
+  transform: none;
+  width: 100%;
   height: 100vh;
+  border-radius: 0;
+  border: none;
+  box-shadow: none;
   grid-template-columns: 1fr;
   grid-template-rows: auto auto;
   align-content: center;
   padding: 10px 14px;
   gap: 8px;
-  background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.18) 0%, var(--bg-panel) 85%);
+  background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.16) 0%, rgba(10, 16, 26, 0.56) 85%);
 }
 
 body.mini-mode .hide-mini {
@@ -3333,8 +3474,15 @@ body.focus-mode #download-bar {
 body.focus-mode #player-bar {
   position: fixed;
   inset: 0;
+  left: 0;
+  bottom: 0;
+  transform: none;
+  width: auto;
   z-index: 40;
   height: 100vh;
+  border-radius: 0;
+  border: none;
+  box-shadow: none;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -3343,9 +3491,11 @@ body.focus-mode #player-bar {
   padding: clamp(44px, 6vh, 56px) 28px clamp(18px, 3vh, 32px);
   background: radial-gradient(
     ellipse at 50% 24%,
-    rgba(var(--accent-rgb), 0.34) 0%,
-    #0e0e0e 74%
+    rgba(var(--accent-rgb), 0.22) 0%,
+    rgba(4, 8, 16, 0.52) 74%
   );
+  -webkit-backdrop-filter: blur(8px) saturate(140%);
+  backdrop-filter: blur(8px) saturate(140%);
   transition: right var(--dur-base) var(--ease-out);
 }
 
@@ -3513,10 +3663,16 @@ body.focus-mode #drawer {
   top: 0;
   right: 0;
   bottom: 0;
+  margin: 0;
   width: 46%;
   z-index: 45;
   border-radius: 0;
-  background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.22) 0%, #101010 75%);
+  border: none;
+  border-left: var(--glass-border);
+  box-shadow: none;
+  background: rgba(10, 16, 26, 0.56);
+  -webkit-backdrop-filter: blur(28px) saturate(175%);
+  backdrop-filter: blur(28px) saturate(175%);
   padding: 22px 28px;
 }
 
@@ -3600,7 +3756,7 @@ body.focus-mode .lyric-line {
     height: 54px;
     grid-template-columns: 1fr;
     padding: 6px 12px;
-    background: var(--bg-panel);
+    background: transparent;
   }
 
   .top-left,
@@ -3627,7 +3783,7 @@ body.focus-mode .lyric-line {
     gap: 0;
     padding: env(safe-area-inset-top, 0px) 0 0;
     height: 100dvh;
-    background: var(--bg-panel);
+    background: transparent;
   }
 
   body[data-view="search"] #app {
@@ -3653,7 +3809,10 @@ body.focus-mode .lyric-line {
     align-items: center;
     justify-content: space-around;
     gap: 2px;
-    background: linear-gradient(180deg, rgba(12, 12, 12, 0.94) 0%, #000000 100%);
+    background: var(--glass-bg-strong);
+    -webkit-backdrop-filter: blur(28px) saturate(175%);
+    backdrop-filter: blur(28px) saturate(175%);
+    border-top: var(--glass-border);
   }
 
   .mobile-nav .nav-btn {
@@ -3806,12 +3965,14 @@ body.focus-mode .lyric-line {
     max-width: none;
   }
 
-  /* Spotify Mobile Floating Mini-Bar with Active Accent Tint */
+  /* Mobile Floating Liquid Glass Mini-Bar above Glass Bottom Nav */
   body:not(.mini-mode):not(.focus-mode) #player-bar {
     position: fixed;
     left: 8px;
     right: 8px;
     bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+    transform: none;
+    width: auto;
     z-index: 26;
     height: 58px;
     display: flex;
@@ -3819,13 +3980,16 @@ body.focus-mode .lyric-line {
     justify-content: space-between;
     gap: 8px;
     padding: 6px 10px;
-    border-radius: var(--r-sm);
-    box-shadow: var(--shadow-popover);
+    border-radius: 18px;
+    border: var(--glass-border);
+    box-shadow: var(--glass-rim), var(--shadow-popover);
     background: linear-gradient(
       90deg,
-      rgba(var(--accent-rgb), 0.34) 0%,
-      #232323 100%
+      rgba(var(--accent-rgb), 0.24) 0%,
+      rgba(12, 18, 28, 0.62) 100%
     );
+    -webkit-backdrop-filter: blur(30px) saturate(180%);
+    backdrop-filter: blur(30px) saturate(180%);
   }
 
   body:not(.mini-mode):not(.focus-mode) #player-bar .player-left {
@@ -3869,15 +4033,22 @@ body.focus-mode .lyric-line {
 
   body.mobile-player-open:not(.mini-mode):not(.focus-mode) #player-bar {
     inset: 0;
+    left: 0;
+    bottom: 0;
+    transform: none;
+    width: auto;
     z-index: 50;
     height: 100dvh;
     border-radius: 0;
+    border: none;
     box-shadow: none;
     flex-direction: column;
     justify-content: space-between;
     align-items: stretch;
     padding: calc(16px + env(safe-area-inset-top, 0px)) 20px calc(24px + env(safe-area-inset-bottom, 0px));
-    background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.36) 0%, #121212 68%);
+    background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.24) 0%, rgba(8, 12, 22, 0.72) 68%);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    backdrop-filter: blur(18px) saturate(160%);
     gap: 14px;
   }
 
@@ -3973,12 +4144,14 @@ body.focus-mode .lyric-line {
   .drawer {
     position: fixed;
     inset: 0;
+    margin: 0;
     z-index: 60;
     width: 100%;
     border-radius: 0;
+    border: none;
     padding-top: calc(16px + env(safe-area-inset-top, 0px));
     padding-bottom: env(safe-area-inset-bottom, 0px);
-    background: var(--bg-panel);
+    background: var(--glass-bg-strong);
   }
 
   .download-bar {
@@ -4034,6 +4207,11 @@ body.focus-mode .lyric-line {
 
 /* REDUCED MOTION ACCESSIBILITY */
 @media (prefers-reduced-motion: reduce) {
+  .bg-canvas {
+    transform: none !important;
+    transition: none !important;
+  }
+
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
