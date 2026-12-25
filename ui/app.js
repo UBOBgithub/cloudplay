@@ -1,7 +1,7 @@
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 
-const APP_VERSION = "0.2.16";
+const APP_VERSION = "0.2.17";
 
 // ── i18n (RU / EN) ───────────────────────────────────────────────────────────
 const I18N = {
@@ -796,7 +796,7 @@ function updateBackdropArtwork(img) {
   const canFilter = typeof ctx.filter === "string";
   try {
     if (canFilter) {
-      ctx.filter = "blur(16px) saturate(1.55) brightness(0.78)";
+      ctx.filter = "blur(18px) saturate(1.6) brightness(0.92)";
       ctx.drawImage(img, -18, -18, 196, 126);
       ctx.filter = "none";
     } else {
@@ -1547,6 +1547,8 @@ function renderSearchView() {
   if (viewEl) viewEl.classList.toggle("has-search-results", hasSearch);
   const homeBtn = document.getElementById("btn-home");
   if (homeBtn) homeBtn.classList.toggle("active", activeView === "search" && !hasSearch);
+  const sbSearchBtn = document.getElementById("btn-sb-search");
+  if (sbSearchBtn) sbSearchBtn.classList.toggle("active", activeView === "search" && hasSearch);
 
   if (drillDown) {
     ddBar.classList.remove("hidden");
@@ -1575,8 +1577,9 @@ function renderSearchView() {
     const likedCount = (appState?.liked_ids || []).length;
     const localPls = libraryData.local_playlists || [];
 
-    // Spotify-authentic Quick-Pick tiles: collections first (zero duplication with Recently Played)
+    // Quick-Pick Grid (3x2): collections first, then fill up to 6 with recent tracks (deduplicated with Recently Played)
     const quickItems = [];
+    const usedQuickTrackIds = new Set();
     if (likedCount > 0) {
       quickItems.push({ kind: "likes", title: t("lib_likes"), thumbClass: "likes-thumb", wash: "82, 59, 158", icon: ICONS.heartFilled });
     }
@@ -1592,11 +1595,11 @@ function renderSearchView() {
         icon: ICONS.note,
       });
     }
-
-    let shelfRecent = recent;
-    if (quickItems.length < 2 && recent.length >= 6) {
-      quickItems.length = 0;
-      recent.slice(0, 6).forEach((tr, i) => {
+    if (quickItems.length < 6 && recent.length > 0) {
+      for (let i = 0; i < recent.length && quickItems.length < 6; i++) {
+        const tr = recent[i];
+        if (!tr || usedQuickTrackIds.has(tr.id)) continue;
+        usedQuickTrackIds.add(tr.id);
         quickItems.push({
           kind: "track",
           track: tr,
@@ -1605,17 +1608,12 @@ function renderSearchView() {
           art: artProxyUrl(tr.artwork_url, "-t200x200."),
           icon: ICONS.note,
         });
-      });
-      shelfRecent = recent.slice(6);
+      }
     }
 
-    const homePillsHtml = `
-      <div class="home-top-pills">
-        <button type="button" class="lib-pill active" data-home-pill="all">${esc(t("home_all"))}</button>
-        <button type="button" class="lib-pill" data-home-pill="likes">${esc(t("lib_likes"))}</button>
-        <button type="button" class="lib-pill" data-home-pill="downloaded">${esc(t("lib_downloaded"))}</button>
-        <button type="button" class="lib-pill" data-home-pill="history">${esc(t("lib_history"))}</button>
-      </div>`;
+    const shelfRecent = usedQuickTrackIds.size
+      ? recent.filter(tr => !usedQuickTrackIds.has(tr.id))
+      : recent;
 
     const quickHtml = quickItems.length >= 2 ? `
       <div class="quick-grid" id="home-quick">${quickItems.map((it, i) => {
@@ -1632,7 +1630,6 @@ function renderSearchView() {
       }).join("")}</div>` : "";
 
     resEl.innerHTML = `
-      ${homePillsHtml}
       <h1 class="home-greeting">${esc(getTimeGreeting())}</h1>
       ${quickHtml}
       ${shelfRecent.length ? `<div class="section-heading">${t("recently_played")}</div><div id="home-recent"></div>` : ""}
@@ -1645,25 +1642,6 @@ function renderSearchView() {
       </div>
       ${(!shelfRecent.length && !quickHtml) ? `<div class="empty-state"><h2>${t("empty_search_h")}</h2><p>${t("empty_search_p")}</p></div>` : ""}
     `;
-
-    resEl.querySelectorAll("[data-home-pill]").forEach(btn => {
-      btn.onclick = () => {
-        const p = btn.dataset.homePill;
-        if (p === "likes") {
-          openedLocalPlIdx = null;
-          librarySection = "likes";
-          switchView("library");
-          refreshLibrary();
-        } else if (p === "downloaded") {
-          openDownloadedPlaylist();
-        } else if (p === "history") {
-          openedLocalPlIdx = null;
-          librarySection = "history";
-          switchView("library");
-          refreshLibrary();
-        }
-      };
-    });
 
     const quickEl = document.getElementById("home-quick");
     if (quickEl) {
@@ -1829,77 +1807,37 @@ function renderSearchView() {
 function renderSidebarPlaylists() {
   const el = document.getElementById("sidebar-playlists");
   const pls = libraryData.local_playlists || [];
-  const likedCount = (appState?.liked_ids || libraryData.local_likes || []).length;
-  const qCount = appState?.queue?.length ?? 0;
   const hCount = libraryData.history?.length ?? 0;
+  const hasSearch = !!(searchResults || drillDown);
   const isLikesActive = activeView === "library" && librarySection === "likes";
   const isDlActive = activeView === "library" && librarySection === "downloaded";
   const isHistActive = activeView === "library" && librarySection === "history";
   const isQueueActive = activeView === "queue";
 
-  document.querySelectorAll(".lib-pill[data-sb-filter]").forEach(b => {
-    b.classList.toggle("active", sidebarFilter === b.dataset.sbFilter);
-  });
-  document.querySelectorAll(".lib-pill[data-sb-jump]").forEach(b => {
-    const j = b.dataset.sbJump;
-    b.classList.toggle("active", (j === "history" && isHistActive) || (j === "queue" && isQueueActive));
-  });
+  document.getElementById("btn-home")?.classList.toggle("active", activeView === "search" && !hasSearch);
+  document.getElementById("btn-sb-search")?.classList.toggle("active", activeView === "search" && hasSearch);
+  document.getElementById("btn-sb-likes")?.classList.toggle("active", isLikesActive);
+  document.getElementById("btn-sb-downloaded")?.classList.toggle("active", isDlActive);
+  document.getElementById("btn-sb-queue")?.classList.toggle("active", isQueueActive);
 
-  const pinIco = `<span class="pl-pin-ico">${ICONS.pin}</span>`;
-  const sysItems = sidebarFilter === "playlists" ? "" : `
-    <div class="pl-item ${isLikesActive ? "active" : ""}" data-sys-likes="1">
-      <div class="pl-thumb likes-thumb">${ICONS.heartFilled}</div>
-      <div class="pl-meta">
-        <div class="pl-item-title">${esc(t("lib_likes"))}</div>
-        <div class="pl-item-sub">${pinIco}${esc(t("playlist_label"))} · ${likedCount}</div>
-      </div>
-    </div>
-    <div class="pl-item ${isDlActive ? "active" : ""}" data-sys-dl="1">
-      <div class="pl-thumb dl-thumb">${ICONS.hardDrive}</div>
-      <div class="pl-meta">
-        <div class="pl-item-title">${esc(t("lib_downloaded"))}</div>
-        <div class="pl-item-sub">${pinIco}${esc(t("downloaded_sub"))} · ${downloadedKeys.size}</div>
-      </div>
-    </div>
-    <div class="pl-item ${isQueueActive ? "active" : ""}" data-sys-queue="1">
-      <div class="pl-thumb queue-thumb">${ICONS.queueSm}</div>
-      <div class="pl-meta">
-        <div class="pl-item-title">${esc(t("nav_queue"))}</div>
-        <div class="pl-item-sub">${esc(t("queue_sub"))} · ${qCount}</div>
-      </div>
-    </div>
-    <div class="pl-item ${isHistActive ? "active" : ""}" data-sys-hist="1">
+  if (!el) return;
+
+  const historyHtml = hCount > 0 ? `
+    <div class="pl-item pl-item-compact ${isHistActive ? "active" : ""}" data-sys-hist="1">
       <div class="pl-thumb history-thumb">${ICONS.history}</div>
-      <div class="pl-meta">
-        <div class="pl-item-title">${esc(t("lib_history"))}</div>
-        <div class="pl-item-sub">${esc(t("recent_sub"))} · ${hCount}</div>
-      </div>
-    </div>`;
+      <div class="pl-item-title">${esc(t("lib_history"))}</div>
+    </div>` : "";
 
-  el.innerHTML = sysItems + pls.map((p, i) => {
+  el.innerHTML = historyHtml + pls.map((p, i) => {
     const isPlActive = activeView === "library" && librarySection === "playlists" && openedLocalPlIdx === i;
     const art = artProxyUrl(p.tracks?.[0]?.artwork_url, "-t200x200.");
     return `
-      <div class="pl-item ${isPlActive ? "active" : ""}" data-idx="${i}">
+      <div class="pl-item pl-item-compact ${isPlActive ? "active" : ""}" data-idx="${i}">
         <div class="pl-thumb">${art ? `<img src="${escAttr(art)}" loading="lazy" onerror="__imgFallback(this)" alt="" />` : ICONS.noteSm}</div>
-        <div class="pl-meta">
-          <div class="pl-item-title">${esc(p.title)}</div>
-          <div class="pl-item-sub">${esc(t("playlist_label"))} · ${p.tracks.length} ${t("tracks_count")}</div>
-        </div>
+        <div class="pl-item-title">${esc(p.title)}</div>
       </div>`;
   }).join("");
 
-  const likesEl = el.querySelector("[data-sys-likes]");
-  if (likesEl) likesEl.addEventListener("click", () => {
-    openedLocalPlIdx = null;
-    librarySection = "likes";
-    switchView("library");
-    refreshLibrary();
-  });
-  const dlEl = el.querySelector("[data-sys-dl]");
-  if (dlEl) dlEl.addEventListener("click", openDownloadedPlaylist);
-  const qEl = el.querySelector("[data-sys-queue]");
-  if (qEl) qEl.addEventListener("click", () => switchView("queue"));
   const hEl = el.querySelector("[data-sys-hist]");
   if (hEl) hEl.addEventListener("click", () => {
     openedLocalPlIdx = null;
@@ -2861,73 +2799,38 @@ function drawVisualizer() {
     return;
   }
 
-  const peaks = appState.waveform_peaks || [];
   const playheadPx = Math.round(w * progress);
   const hoverBit = (vizHovering || isDraggingSeek) ? 1 : 0;
   const trackKey = appState.current_track?.id || "";
-  const vizKey = `${trackKey}|${w}|${h}|${playheadPx}|${peaks.length}|${vizColorPlayed}|${hoverBit}`;
+  const vizKey = `${trackKey}|${w}|${h}|${playheadPx}|${vizColorPlayed}|${hoverBit}`;
   if (vizKey === lastVizKey) return;
   lastVizKey = vizKey;
 
   ctx.clearRect(0, 0, w, h);
-  if (peaks.length === 0) {
-    const cy = h / 2;
-    const th = 4 * dpr;
-    ctx.fillStyle = "rgba(255, 255, 255, 0.18)";
-    fillRoundedBar(ctx, 0, cy - th / 2, w, th, th / 2);
-    if (progress > 0) {
-      ctx.fillStyle = vizColorPlayed;
-      fillRoundedBar(ctx, 0, cy - th / 2, w * progress, th, th / 2);
-    }
-    if (hoverBit && dur > 0) {
-      const px = Math.min(w - 5.5 * dpr, Math.max(5.5 * dpr, Math.round(w * progress)));
-      ctx.save();
-      ctx.shadowColor = vizColorPlayed;
-      ctx.shadowBlur = 10 * dpr;
-      ctx.beginPath();
-      ctx.arc(px, cy, 5.5 * dpr, 0, Math.PI * 2);
-      ctx.fillStyle = "#ffffff";
-      ctx.fill();
-      ctx.restore();
-    }
-    return;
+  const cy = h / 2;
+  const th = 4 * dpr;
+  ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
+  fillRoundedBar(ctx, 0, cy - th / 2, w, th, th / 2);
+
+  if (progress > 0) {
+    ctx.save();
+    ctx.shadowColor = vizColorPlayed;
+    ctx.shadowBlur = 10 * dpr;
+    ctx.fillStyle = vizColorPlayed;
+    fillRoundedBar(ctx, 0, cy - th / 2, Math.max(th, w * progress), th, th / 2);
+    ctx.restore();
   }
 
-  const barsCount = Math.min(peaks.length, Math.max(36, Math.floor(rect.width / 4.2)));
-  const gap = 1.6 * dpr;
-  const barW = Math.max(1.6 * dpr, (w - gap * (barsCount - 1)) / barsCount);
-  const midY = h * 0.68;
-  const rad = Math.min(barW / 2, 1.5 * dpr);
-
-  for (let i = 0; i < barsCount; i++) {
-    const pIdx = Math.floor((i * peaks.length) / barsCount);
-    const val = Math.max(8, peaks[pIdx] || 10) / 100;
-    const topH = val * (midY - 2 * dpr);
-    const botH = val * (h - midY - 1 * dpr);
-    const x = i * (barW + gap);
-    const played = progress > 0 && (i / barsCount) <= progress;
-
-    ctx.fillStyle = played ? vizColorPlayed : "rgba(255, 255, 255, 0.22)";
-    fillRoundedBar(ctx, x, midY - topH, barW, topH, rad);
-    ctx.fillStyle = played ? vizColorReflect : "rgba(255, 255, 255, 0.10)";
-    fillRoundedBar(ctx, x, midY + 1 * dpr, barW, botH, rad);
-  }
-
-  if (dur > 0 && progress >= 0 && progress <= 1) {
-    const px = Math.min(w - 5 * dpr, Math.max(5 * dpr, Math.round(w * progress)));
-    if (hoverBit) {
-      ctx.save();
-      ctx.shadowColor = vizColorPlayed;
-      ctx.shadowBlur = 10 * dpr;
-      ctx.beginPath();
-      ctx.arc(px, midY, 5 * dpr, 0, Math.PI * 2);
-      ctx.fillStyle = "#ffffff";
-      ctx.fill();
-      ctx.restore();
-    } else if (progress > 0 && progress < 1) {
-      ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
-      ctx.fillRect(px - dpr * 0.75, 1 * dpr, 1.5 * dpr, h - 2 * dpr);
-    }
+  if (hoverBit && dur > 0) {
+    const px = Math.min(w - 5.5 * dpr, Math.max(5.5 * dpr, Math.round(w * progress)));
+    ctx.save();
+    ctx.shadowColor = vizColorPlayed;
+    ctx.shadowBlur = 10 * dpr;
+    ctx.beginPath();
+    ctx.arc(px, cy, 5.5 * dpr, 0, Math.PI * 2);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.restore();
   }
 }
 
@@ -3145,6 +3048,7 @@ async function doSearch() {
   document.getElementById("drilldown-bar").classList.add("hidden");
   document.getElementById("view-search")?.classList.add("has-search-results");
   document.getElementById("btn-home")?.classList.remove("active");
+  document.getElementById("btn-sb-search")?.classList.add("active");
   document.getElementById("search-results").innerHTML = skeletonCardsHtml(10, searchKind === "artists");
   try {
     const res = await invoke("search", { query: q, kind: searchKind });
@@ -3195,6 +3099,22 @@ function initEvents() {
   if (btnHome) btnHome.onclick = goHome;
   const btnBrandHome = document.getElementById("btn-brand-home");
   if (btnBrandHome) btnBrandHome.onclick = goHome;
+  const btnSbSearch = document.getElementById("btn-sb-search");
+  if (btnSbSearch) btnSbSearch.onclick = () => {
+    switchView("search");
+    document.getElementById("search-input")?.focus();
+  };
+  const btnSbLikes = document.getElementById("btn-sb-likes");
+  if (btnSbLikes) btnSbLikes.onclick = () => {
+    openedLocalPlIdx = null;
+    librarySection = "likes";
+    switchView("library");
+    refreshLibrary();
+  };
+  const btnSbDownloaded = document.getElementById("btn-sb-downloaded");
+  if (btnSbDownloaded) btnSbDownloaded.onclick = () => openDownloadedPlaylist();
+  const btnSbQueue = document.getElementById("btn-sb-queue");
+  if (btnSbQueue) btnSbQueue.onclick = () => switchView("queue");
   const btnNavBack = document.getElementById("btn-nav-back");
   if (btnNavBack) btnNavBack.onclick = () => {
     if (navHistIdx > 0) { navHistIdx--; applyNavSnapshot(navHistory[navHistIdx]); }
@@ -3203,26 +3123,6 @@ function initEvents() {
   if (btnNavFwd) btnNavFwd.onclick = () => {
     if (navHistIdx < navHistory.length - 1) { navHistIdx++; applyNavSnapshot(navHistory[navHistIdx]); }
   };
-
-  document.querySelectorAll(".lib-pill[data-sb-filter]").forEach(b => {
-    b.onclick = () => {
-      const f = b.dataset.sbFilter;
-      sidebarFilter = sidebarFilter === f ? null : f;
-      renderSidebarPlaylists();
-    };
-  });
-  document.querySelectorAll(".lib-pill[data-sb-jump]").forEach(b => {
-    b.onclick = () => {
-      const j = b.dataset.sbJump;
-      if (j === "queue") switchView("queue");
-      else if (j === "history") {
-        openedLocalPlIdx = null;
-        librarySection = "history";
-        switchView("library");
-        refreshLibrary();
-      }
-    };
-  });
 
   const sInp = document.getElementById("search-input");
   const sClear = document.getElementById("btn-search-clear");

@@ -1,6 +1,6 @@
 [package]
 name = "cloudplay"
-version = "0.2.16"
+version = "0.2.17"
 edition = "2021"
 description = "Ultra-lightweight pure-Rust + Tauri v2 SoundCloud player without ads"
 
