@@ -1137,10 +1137,18 @@ input:disabled {
 }
 
 /* Semantic button resets for converted interactive chrome */
-button#route-badge,
+button#route-badge {
+  appearance: none;
+  font-family: inherit;
+}
+
 button#time-tot {
   appearance: none;
   font-family: inherit;
+  background: transparent;
+  border: none;
+  padding: 0;
+  line-height: inherit;
 }
 
 button#player-cover {

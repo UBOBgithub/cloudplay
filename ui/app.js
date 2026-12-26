@@ -1,7 +1,7 @@
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 
-const APP_VERSION = "0.2.22";
+const APP_VERSION = "0.2.23";
 
 function pluralRu(n, one, few, many) {
   const abs = Math.abs(Math.floor(n)) % 100;
