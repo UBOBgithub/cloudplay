@@ -1,7 +1,7 @@
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 
-const APP_VERSION = "0.2.18";
+const APP_VERSION = "0.2.19";
 
 // ── i18n (RU / EN) ───────────────────────────────────────────────────────────
 const I18N = {
@@ -107,6 +107,10 @@ const I18N = {
     set_group_about: "О приложении и правовая информация",
     set_lang: "Язык",
     set_lang_desc: "Русский / English",
+    set_theme_mode: "Оформление",
+    set_theme_mode_desc: "Динамический фон и цвет кнопок от обложки трека или спокойная тёмная тема",
+    theme_dynamic: "Динамичная",
+    theme_static_dark: "Тёмная",
     set_tray: "Сворачивать в трей при закрытии",
     set_tray_desc: "Воспроизведение продолжится в фоне; выход через меню трея",
     set_autoplay: "Автовоспроизведение похожих",
@@ -299,6 +303,10 @@ const I18N = {
     set_group_about: "About & Legal",
     set_lang: "Language",
     set_lang_desc: "Russian / English",
+    set_theme_mode: "Theme mode",
+    set_theme_mode_desc: "Dynamic cover-art backdrop and accent colors, or static neutral dark theme",
+    theme_dynamic: "Dynamic",
+    theme_static_dark: "Static Dark",
     set_tray: "Minimize to tray on close",
     set_tray_desc: "Keep playing in background; quit from the tray menu",
     set_autoplay: "Autoplay related tracks",
@@ -421,6 +429,17 @@ let drawerOpen = false;
 let drawerTab = "lyrics";
 let sidebarFilter = null; // null | "playlists"
 let hasActivatedColor = false;
+let dynamicThemeEnabled = localStorage.getItem("cp_dynamic_theme") !== "0";
+
+function cleanArtist(trackOrStr) {
+  const isObj = trackOrStr && typeof trackOrStr === "object";
+  const raw = String(isObj ? (trackOrStr.artist || "") : (trackOrStr || "")).trim();
+  if (!raw) return "";
+  if (isObj && trackOrStr.local_path) {
+    return raw.replace(/\s+\/\s+[^/]+$/, "").trim();
+  }
+  return raw.replace(/\s+\/\s+(SoundCloud Likes|Likes|History|Queue|Downloads|Downloaded|Скачанные|Лайки|Очередь)$/i, "").trim();
+}
 let navHistory = [];
 let navHistIdx = -1;
 let isRestoringNav = false;
@@ -824,7 +843,7 @@ function updateBackdropArtwork(img) {
 }
 
 function updateBackdropMotion() {
-  if (document.hidden || !bgCanvasState.hasArtwork) return;
+  if (!dynamicThemeEnabled || document.hidden || !bgCanvasState.hasArtwork) return;
   const pair = getBackdropCanvases();
   if (!pair) return;
   const activeCanvas = bgCanvasState.activeSlot === "a" ? pair[0] : pair[1];
@@ -1120,9 +1139,9 @@ function renderPlayer() {
         ? `<img src="${escAttr(artUrl)}" onerror="__imgFallback(this)" alt="" />`
         : ICONS.note) + `<span class="cover-expand-hint" aria-hidden="true">${ICONS.expand}</span>`;
     }
-    updateTrackAccent(hasActivatedColor ? tr : null);
+    updateTrackAccent((dynamicThemeEnabled && hasActivatedColor) ? tr : null);
     document.getElementById("player-title").textContent = tr.title;
-    document.getElementById("player-artist").textContent = tr.artist + (tr.is_go_plus ? " · Go+ 30s" : "");
+    document.getElementById("player-artist").textContent = cleanArtist(tr) + (tr.is_go_plus ? " · Go+ 30s" : "");
     updateTotalTimeLabel();
     const isLiked = likedSet.has(tr.id);
     likeBtn.innerHTML = isLiked ? ICONS.heartFilled : ICONS.heart;
@@ -1351,9 +1370,9 @@ function renderTrackCards(tracks, container) {
         </div>
         <div class="card-text">
           <div class="card-title" title="${escAttr(tr.title)}">${esc(tr.title)}</div>
-          <div class="card-sub" title="${escAttr(tr.artist)}">
+          <div class="card-sub" title="${escAttr(cleanArtist(tr))}">
             ${isDl ? `<span class="dl-dot-ico" title="${escAttr(t("tip_saved"))}">${ICONS.dlBadge}</span>` : ""}
-            <span class="card-sub-text">${esc(tr.artist)}</span>
+            <span class="card-sub-text">${esc(cleanArtist(tr))}</span>
           </div>
         </div>
       </div>
@@ -1446,9 +1465,9 @@ function renderTrackListRows(tracks, container, opts = {}) {
         ${coverHtml(tr, tr.id, "xs")}
         <div class="track-info">
           <div class="track-title" title="${escAttr(tr.title)}">${esc(tr.title)} ${tr.is_go_plus ? `<span class="badge-go">Go+ 30s</span>` : ""}</div>
-          <div class="track-artist" title="${escAttr(tr.artist)}">
+          <div class="track-artist" title="${escAttr(cleanArtist(tr))}">
             ${!opts.isDownloaded && isDl ? `<span class="dl-dot-ico" title="${escAttr(t("tip_saved"))}">${ICONS.dlBadge}</span>` : ""}
-            <span class="track-artist-text">${esc(tr.artist)}</span>
+            <span class="track-artist-text">${esc(cleanArtist(tr))}</span>
           </div>
         </div>
         <div class="track-actions">${actionsHtml}</div>
@@ -1569,16 +1588,16 @@ function renderSearchView() {
 
   if (!searchResults) {
     const genrePalette = [
-      { name: "Lo-Fi", color: "#503750" },
-      { name: "Phonk", color: "#8c1932" },
-      { name: "Electronic", color: "#006450" },
-      { name: "Hip-Hop", color: "#dc148c" },
-      { name: "Ambient", color: "#1e3264" },
-      { name: "Drum & Bass", color: "#e13300" },
-      { name: "Synthwave", color: "#7358ff" },
-      { name: "Indie", color: "#e8115b" },
-      { name: "House", color: "#148a08" },
-      { name: "Breakcore", color: "#2d46b9" },
+      { name: "Lo-Fi", color: "rgba(118, 96, 132, 0.34)" },
+      { name: "Phonk", color: "rgba(138, 72, 88, 0.34)" },
+      { name: "Electronic", color: "rgba(60, 118, 110, 0.34)" },
+      { name: "Hip-Hop", color: "rgba(136, 86, 112, 0.34)" },
+      { name: "Ambient", color: "rgba(74, 96, 136, 0.34)" },
+      { name: "Drum & Bass", color: "rgba(146, 92, 74, 0.34)" },
+      { name: "Synthwave", color: "rgba(104, 92, 152, 0.34)" },
+      { name: "Indie", color: "rgba(132, 84, 102, 0.34)" },
+      { name: "House", color: "rgba(76, 122, 92, 0.34)" },
+      { name: "Breakcore", color: "rgba(86, 102, 148, 0.34)" },
     ];
     const recent = (libraryData.history || []).slice(0, 12).map(h => h.track).filter(Boolean);
     const likes = (libraryData.local_likes && libraryData.local_likes.length)
@@ -1626,10 +1645,10 @@ function renderSearchView() {
           </div>`;
       }).join("")}</div>`;
 
-    const likesShelf = likes.slice(0, 6);
-    const dlShelf = dlList.slice(0, 6);
-    const recentShelf = recent.slice(0, 6);
-    const plsShelf = localPls.slice(0, 6);
+    const likesShelf = likes.slice(0, 5);
+    const dlShelf = dlList.slice(0, 5);
+    const recentShelf = recent.slice(0, 5);
+    const plsShelf = localPls.slice(0, 5);
 
     const sectionHead = (title, moreAttr) => `
       <div class="section-row">
@@ -1685,7 +1704,7 @@ function renderSearchView() {
     const quickEl = document.getElementById("home-quick");
     if (quickEl) {
       quickEl.addEventListener("pointerover", (e) => {
-        if (!hasActivatedColor) return;
+        if (!dynamicThemeEnabled || !hasActivatedColor) return;
         const tile = e.target.closest(".quick-tile");
         if (!tile) return;
         setHomeWashRgb(tile.dataset.wash || null);
@@ -2373,6 +2392,13 @@ function renderSettingsView() {
             <button type="button" class="seg-btn ${c.language === "en" ? "active" : ""}" data-set-lang="en">English</button>
           </div>
         </div>
+        <div class="setting-row">
+          <div class="setting-info"><span class="setting-title">${t("set_theme_mode")}</span><span class="setting-desc">${t("set_theme_mode_desc")}</span></div>
+          <div class="seg-control">
+            <button type="button" class="seg-btn ${dynamicThemeEnabled ? "active" : ""}" data-set-theme="dynamic">${t("theme_dynamic")}</button>
+            <button type="button" class="seg-btn ${!dynamicThemeEnabled ? "active" : ""}" data-set-theme="static">${t("theme_static_dark")}</button>
+          </div>
+        </div>
         ${toggleRow("visualizer_spectrum", t("set_viz"), t("set_viz_desc"), c.visualizer_spectrum)}
         ${toggleRow("close_to_tray", t("set_tray"), t("set_tray_desc"), c.close_to_tray)}
         ${toggleRow("discord_rpc", t("set_discord"), t("set_discord_desc"), c.discord_rpc)}
@@ -2497,6 +2523,22 @@ function renderSettingsView() {
       renderAll();
     };
   });
+  el.querySelectorAll("[data-set-theme]").forEach(btn => {
+    btn.onclick = () => {
+      dynamicThemeEnabled = btn.dataset.setTheme === "dynamic";
+      localStorage.setItem("cp_dynamic_theme", dynamicThemeEnabled ? "1" : "0");
+      lastAccentTrackId = null;
+      if (!dynamicThemeEnabled) {
+        applyDefaultTheme();
+        updateBackdropArtwork(null);
+        setHomeWashRgb(null);
+        drawVisualizer();
+      } else if (hasActivatedColor && appState?.current_track) {
+        updateTrackAccent(appState.current_track);
+      }
+      el.querySelectorAll("[data-set-theme]").forEach(x => x.classList.toggle("active", x === btn));
+    };
+  });
   el.querySelectorAll("[data-set-eq]").forEach(btn => {
     btn.onclick = () => invoke("update_settings", { patch: { eq_preset: btn.dataset.setEq } });
   });
@@ -2586,7 +2628,7 @@ function renderDrawer() {
         <div class="now-meta-row">
           <div style="min-width:0;flex:1">
             <div class="now-title">${esc(tr.title)}</div>
-            <div class="now-artist">${esc(tr.artist)}</div>
+            <div class="now-artist">${esc(cleanArtist(tr))}</div>
           </div>
           <div class="now-actions">
             <button type="button" id="now-btn-like" class="icon-btn ${isLiked ? "liked" : ""}" title="${escAttr(t("tip_like"))}">${isLiked ? ICONS.heartFilled : ICONS.heart}</button>
@@ -2603,7 +2645,7 @@ function renderDrawer() {
               ${coverHtml(nextTr, nextTr.id, "xs")}
               <div class="track-info">
                 <div class="track-title">${esc(nextTr.title)}</div>
-                <div class="track-artist">${esc(nextTr.artist)}</div>
+                <div class="track-artist">${esc(cleanArtist(nextTr))}</div>
               </div>
               <span class="track-dur">${fmtMs(nextTr.duration_ms)}</span>
             </div>

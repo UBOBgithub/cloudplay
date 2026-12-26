@@ -403,22 +403,12 @@ pub fn scan_downloaded_tracks_with_art(
             } else {
                 ("Local PC".to_string(), stem)
             };
-            let folder_label = path
-                .parent()
-                .filter(|p| *p != root.as_path())
-                .and_then(|p| p.file_name())
-                .and_then(|n| n.to_str())
-                .map(|s| s.to_string());
-            let display_artist = match folder_label {
-                Some(f) => format!("{} / {}", artist, f),
-                None => artist,
-            };
             let path_str = path.display().to_string();
             let dur = cached_file_duration_ms(&path, &path_str, size, mtime);
             Track {
                 id: stable_path_id(&path_str),
                 title,
-                artist: display_artist,
+                artist,
                 artist_id: 0,
                 duration_ms: dur,
                 full_duration_ms: dur,
