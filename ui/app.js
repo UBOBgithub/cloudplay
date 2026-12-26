@@ -1,7 +1,7 @@
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 
-const APP_VERSION = "0.2.20";
+const APP_VERSION = "0.2.21";
 
 // ── i18n (RU / EN) ───────────────────────────────────────────────────────────
 const I18N = {
@@ -930,6 +930,8 @@ function applyI18n() {
 let vizColorPlayed = "#22d3ee";
 let vizColorReflect = "rgba(34, 211, 238, 0.34)";
 let lastAccentTrackId = null;
+let isLightBackdrop = false;
+const WCAG_LIGHT_SURFACE = [232, 236, 243];
 
 // ── Pre-Blurred Reactive Backdrop Engine ─────────────────────────────────────
 const bgCanvasState = {
@@ -1125,11 +1127,19 @@ function applyAccentTheme(rgbMain, rgbBright, rgbHover) {
 }
 
 function applyDefaultTheme() {
+  isLightBackdrop = false;
+  document.body.classList.remove("light-backdrop");
   applyAccentTheme([212, 216, 224], [238, 241, 246], [184, 190, 202]);
 }
 
-function applyMonochromeTheme() {
-  applyAccentTheme([226, 230, 238], [245, 247, 250], [198, 204, 214]);
+function applyMonochromeTheme(light = false) {
+  isLightBackdrop = !!light;
+  document.body.classList.toggle("light-backdrop", isLightBackdrop);
+  if (isLightBackdrop) {
+    applyAccentTheme([38, 44, 56], [24, 29, 38], [56, 64, 80]);
+  } else {
+    applyAccentTheme([226, 230, 238], [245, 247, 250], [198, 204, 214]);
+  }
 }
 
 function extractAndApplyCoverTheme(img) {
@@ -1146,10 +1156,15 @@ function extractAndApplyCoverTheme(img) {
     const hueSum = new Float32Array(BINS);
     const satSum = new Float32Array(BINS);
     let vibrantCount = 0;
+    let lumSum = 0;
+    let opaqueCount = 0;
 
     for (let i = 0; i < data.length; i += 4) {
       if (data[i + 3] < 180) continue;
       const r = data[i] / 255, g = data[i + 1] / 255, b = data[i + 2] / 255;
+      lumSum += 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      opaqueCount++;
+
       const max = Math.max(r, g, b), min = Math.min(r, g, b);
       const l = (max + min) / 2;
       const d = max - min;
@@ -1172,8 +1187,13 @@ function extractAndApplyCoverTheme(img) {
       }
     }
 
+    const avgLum = opaqueCount > 0 ? lumSum / opaqueCount : 0.2;
+    const lightMode = avgLum >= 0.44;
+    isLightBackdrop = lightMode;
+    document.body.classList.toggle("light-backdrop", lightMode);
+
     if (vibrantCount < 6) {
-      applyMonochromeTheme();
+      applyMonochromeTheme(lightMode);
       return;
     }
 
@@ -1183,34 +1203,53 @@ function extractAndApplyCoverTheme(img) {
     }
     const wBest = weights[bestBin];
     if (wBest <= 0.001) {
-      applyMonochromeTheme();
+      applyMonochromeTheme(lightMode);
       return;
     }
 
     const domHue = hueSum[bestBin] / wBest;
-    const domSat = Math.min(0.84, Math.max(0.56, (satSum[bestBin] / wBest) * 1.12));
-    let mainL = 0.58;
+    const domSat = lightMode
+      ? Math.min(0.86, Math.max(0.58, (satSum[bestBin] / wBest) * 1.15))
+      : Math.min(0.84, Math.max(0.56, (satSum[bestBin] / wBest) * 1.12));
+
+    let mainL = lightMode ? 0.42 : 0.58;
     let rgbMain = hslToRgb(domHue, domSat, mainL);
-    const bestInkCr = (rgb) => Math.max(contrastRatioRgb(rgb, WCAG_DARK_INK), contrastRatioRgb(rgb, WCAG_LIGHT_INK));
-    if (bestInkCr(rgbMain) < 4.8) {
-      for (let l = 0.60; l <= 0.78; l += 0.02) {
-        const cand = hslToRgb(domHue, domSat, l);
-        if (contrastRatioRgb(cand, WCAG_DARK_INK) >= 4.8) {
-          mainL = l;
-          rgbMain = cand;
-          break;
+    let rgbBright;
+    let rgbHover;
+
+    if (lightMode) {
+      while (contrastRatioRgb(rgbMain, WCAG_LIGHT_SURFACE) < 4.5 && mainL > 0.26) {
+        mainL -= 0.02;
+        rgbMain = hslToRgb(domHue, domSat, mainL);
+      }
+      let brightL = Math.max(0.22, mainL - 0.06);
+      rgbBright = hslToRgb(domHue, Math.min(0.90, domSat + 0.04), brightL);
+      while (contrastRatioRgb(rgbBright, WCAG_LIGHT_SURFACE) < 5.2 && brightL > 0.16) {
+        brightL -= 0.02;
+        rgbBright = hslToRgb(domHue, Math.min(0.90, domSat + 0.04), brightL);
+      }
+      rgbHover = hslToRgb(domHue, domSat, Math.max(0.18, mainL - 0.05));
+    } else {
+      const bestInkCr = (rgb) => Math.max(contrastRatioRgb(rgb, WCAG_DARK_INK), contrastRatioRgb(rgb, WCAG_LIGHT_INK));
+      if (bestInkCr(rgbMain) < 4.8) {
+        for (let l = 0.60; l <= 0.78; l += 0.02) {
+          const cand = hslToRgb(domHue, domSat, l);
+          if (contrastRatioRgb(cand, WCAG_DARK_INK) >= 4.8) {
+            mainL = l;
+            rgbMain = cand;
+            break;
+          }
         }
       }
-    }
-
-    let brightL = Math.min(0.84, mainL + 0.10);
-    let rgbBright = hslToRgb(domHue, Math.min(0.88, domSat + 0.04), brightL);
-    while (contrastRatioRgb(rgbBright, WCAG_ACTIVE_SURFACE) < 5.0 && brightL < 0.88) {
-      brightL += 0.02;
+      let brightL = Math.min(0.84, mainL + 0.10);
       rgbBright = hslToRgb(domHue, Math.min(0.88, domSat + 0.04), brightL);
+      while (contrastRatioRgb(rgbBright, WCAG_ACTIVE_SURFACE) < 5.0 && brightL < 0.88) {
+        brightL += 0.02;
+        rgbBright = hslToRgb(domHue, Math.min(0.88, domSat + 0.04), brightL);
+      }
+      rgbHover = hslToRgb(domHue, domSat, Math.max(0.42, mainL - 0.07));
     }
 
-    const rgbHover = hslToRgb(domHue, domSat, Math.max(0.42, mainL - 0.07));
     applyAccentTheme(rgbMain, rgbBright, rgbHover);
   } catch (_) {
     applyDefaultTheme();
@@ -3039,14 +3078,16 @@ function drawVisualizer() {
       const lvl = Math.max(4, bars[i] || 0) / 100;
       const bh = Math.max(2.5 * dpr, lvl * (h - 2 * dpr));
       const x = i * (barW + gap);
-      ctx.fillStyle = (progress > 0 && ratio <= progress) ? vizColorPlayed : "rgba(255, 255, 255, 0.18)";
+      ctx.fillStyle = (progress > 0 && ratio <= progress)
+        ? vizColorPlayed
+        : (isLightBackdrop ? "rgba(17, 21, 28, 0.20)" : "rgba(255, 255, 255, 0.18)");
       fillRoundedBar(ctx, x, h - bh, barW, bh, rad);
     }
     if ((vizHovering || isDraggingSeek) && dur > 0) {
       const px = Math.min(w - 5 * dpr, Math.max(5 * dpr, Math.round(w * progress)));
       ctx.beginPath();
       ctx.arc(px, h / 2, 4.5 * dpr, 0, Math.PI * 2);
-      ctx.fillStyle = "#ffffff";
+      ctx.fillStyle = isLightBackdrop ? "#11151c" : "#ffffff";
       ctx.fill();
     }
     return;
@@ -3054,15 +3095,16 @@ function drawVisualizer() {
 
   const playheadPx = Math.round(w * progress);
   const hoverBit = (vizHovering || isDraggingSeek) ? 1 : 0;
+  const lightBit = isLightBackdrop ? 1 : 0;
   const trackKey = appState.current_track?.id || "";
-  const vizKey = `${trackKey}|${w}|${h}|${playheadPx}|${vizColorPlayed}|${hoverBit}`;
+  const vizKey = `${trackKey}|${w}|${h}|${playheadPx}|${vizColorPlayed}|${hoverBit}|${lightBit}`;
   if (vizKey === lastVizKey) return;
   lastVizKey = vizKey;
 
   ctx.clearRect(0, 0, w, h);
   const cy = h / 2;
   const th = 4 * dpr;
-  ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
+  ctx.fillStyle = isLightBackdrop ? "rgba(17, 21, 28, 0.22)" : "rgba(255, 255, 255, 0.22)";
   fillRoundedBar(ctx, 0, cy - th / 2, w, th, th / 2);
 
   if (progress > 0) {
@@ -3081,7 +3123,7 @@ function drawVisualizer() {
     ctx.shadowBlur = 10 * dpr;
     ctx.beginPath();
     ctx.arc(px, cy, 5.5 * dpr, 0, Math.PI * 2);
-    ctx.fillStyle = "#ffffff";
+    ctx.fillStyle = isLightBackdrop ? "#11151c" : "#ffffff";
     ctx.fill();
     ctx.restore();
   }
