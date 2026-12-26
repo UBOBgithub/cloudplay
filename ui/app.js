@@ -1,7 +1,7 @@
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 
-const APP_VERSION = "0.2.19";
+const APP_VERSION = "0.2.20";
 
 // ── i18n (RU / EN) ───────────────────────────────────────────────────────────
 const I18N = {
@@ -31,6 +31,20 @@ const I18N = {
     type_profile: "Профиль SoundCloud",
     open_queue: "Открыть очередь",
     show_all: "Все",
+    nav_stats: "Статистика",
+    stats_total_time: "Всего прослушано",
+    stats_total_plays: "Запусков треков",
+    stats_unique_tracks: "Уникальных треков",
+    stats_top_artists: "Топ исполнителей",
+    stats_top_tracks: "Топ треков по времени",
+    stats_empty_h: "Пока нет данных",
+    stats_empty_p: "Включите любой трек — время прослушивания сохраняется автоматически, даже в трее.",
+    stats_reset: "Сбросить",
+    stats_reset_confirm: "Сбросить всю статистику времени прослушивания и счётчики запусков?",
+    stats_reset_done: "Статистика очищена",
+    stats_listened_prefix: "Прослушано",
+    stats_plays_short: "раз",
+    dur_s: "с",
     pinned_sub: "Закреплено",
     recent_sub: "Недавние треки",
     queue_sub: "Текущая очередь",
@@ -227,6 +241,20 @@ const I18N = {
     type_profile: "SoundCloud profile",
     open_queue: "Open queue",
     show_all: "Show all",
+    nav_stats: "Stats",
+    stats_total_time: "Total listening time",
+    stats_total_plays: "Total plays",
+    stats_unique_tracks: "Unique tracks",
+    stats_top_artists: "Top artists",
+    stats_top_tracks: "Top tracks by time",
+    stats_empty_h: "No listening data yet",
+    stats_empty_p: "Play any track — listening time is tracked automatically, even in the tray.",
+    stats_reset: "Reset",
+    stats_reset_confirm: "Reset all tracked listening time and play counts?",
+    stats_reset_done: "Listening stats cleared",
+    stats_listened_prefix: "Listened",
+    stats_plays_short: "plays",
+    dur_s: "s",
     pinned_sub: "Pinned",
     recent_sub: "Recent tracks",
     queue_sub: "Current queue",
@@ -430,6 +458,8 @@ let drawerTab = "lyrics";
 let sidebarFilter = null; // null | "playlists"
 let hasActivatedColor = false;
 let dynamicThemeEnabled = localStorage.getItem("cp_dynamic_theme") !== "0";
+let listenStats = null;
+let statsRefreshTimer = null;
 
 function cleanArtist(trackOrStr) {
   const isObj = trackOrStr && typeof trackOrStr === "object";
@@ -472,6 +502,140 @@ function fmtTotalDuration(tracks) {
   const h = Math.floor(totalMin / 60);
   const m = totalMin % 60;
   return `${h} ${t("dur_h")} ${m} ${t("dur_m")}`;
+}
+
+function fmtListenDuration(ms) {
+  const totalSec = Math.max(0, Math.floor((ms || 0) / 1000));
+  if (totalSec < 60) return `${totalSec} ${t("dur_s")}`;
+  const totalMin = Math.floor(totalSec / 60);
+  const sec = totalSec % 60;
+  if (totalMin < 60) return sec > 0 ? `${totalMin} ${t("dur_m")} ${sec} ${t("dur_s")}` : `${totalMin} ${t("dur_m")}`;
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  return m > 0 ? `${h} ${t("dur_h")} ${m} ${t("dur_m")}` : `${h} ${t("dur_h")}`;
+}
+
+async function loadListenStats(shouldRender = true) {
+  try {
+    listenStats = await invoke("get_listen_stats");
+  } catch (_) {}
+  if (shouldRender) {
+    if (activeView === "stats") renderStatsView();
+    else if (activeView === "library" && librarySection === "stats") renderLibraryView();
+    if (drawerOpen && drawerTab === "now") renderDrawer();
+  }
+}
+
+function renderStatsInto(container) {
+  if (!container) return;
+  if (!listenStats) {
+    container.innerHTML = skeletonTrackRowsHtml(6, false);
+    loadListenStats(true);
+    return;
+  }
+  const s = listenStats;
+  const topTracks = s.top_tracks || [];
+  const topArtists = s.top_artists || [];
+  if (!topTracks.length && s.total_listen_ms === 0) {
+    container.innerHTML = `<div class="empty-state"><h2>${esc(t("stats_empty_h"))}</h2><p>${esc(t("stats_empty_p"))}</p></div>`;
+    return;
+  }
+
+  const maxTrackMs = Math.max(1, topTracks[0]?.listen_ms || 1);
+  const artistsHtml = topArtists.length ? `
+    <div class="section-heading">${esc(t("stats_top_artists"))}</div>
+    <div class="stats-artists-grid">${topArtists.slice(0, 10).map(a => {
+      const artUrl = artProxyUrl(a.artwork_url, "-t200x200.");
+      const initial = (a.artist || "?").charAt(0).toUpperCase();
+      return `
+        <div class="stats-artist-card" data-stat-artist="${escAttr(a.artist)}">
+          <div class="stats-artist-art">${artUrl ? `<img src="${escAttr(artUrl)}" loading="lazy" onerror="__imgFallback(this)" alt="" />` : esc(initial)}</div>
+          <div class="stats-artist-meta">
+            <div class="stats-artist-name">${esc(a.artist)}</div>
+            <div class="stats-artist-sub">${esc(fmtListenDuration(a.listen_ms))} · ${a.play_count} ${esc(t("stats_plays_short"))}</div>
+          </div>
+        </div>`;
+    }).join("")}</div>` : "";
+
+  const tracksHtml = topTracks.length ? `
+    <div class="section-heading">${esc(t("stats_top_tracks"))}</div>
+    <div class="track-list">${topTracks.map((entry, i) => {
+      const tr = entry.track;
+      const pct = Math.min(100, Math.round((entry.listen_ms / maxTrackMs) * 100));
+      return `
+        <div class="stats-track-row" data-stat-tidx="${i}">
+          <span class="track-idx"><span class="track-idx-num">${i + 1}</span></span>
+          ${coverHtml(tr, tr.id, "xs")}
+          <div class="stats-track-info">
+            <div class="track-title" title="${escAttr(tr.title)}">${esc(tr.title)}</div>
+            <div class="track-artist">${esc(cleanArtist(tr))}</div>
+            <div class="stats-bar-track"><div class="stats-bar-fill" style="width:${pct}%"></div></div>
+          </div>
+          <span class="stats-plays-badge">×${entry.play_count}</span>
+          <span class="stats-time-val">${esc(fmtListenDuration(entry.listen_ms))}</span>
+        </div>`;
+    }).join("")}</div>` : "";
+
+  container.innerHTML = `
+    <div class="stats-kpi-grid">
+      <div class="stats-kpi-card">
+        <div class="stats-kpi-val">${esc(fmtListenDuration(s.total_listen_ms))}</div>
+        <div class="stats-kpi-lbl">${esc(t("stats_total_time"))}</div>
+      </div>
+      <div class="stats-kpi-card">
+        <div class="stats-kpi-val">${s.total_plays}</div>
+        <div class="stats-kpi-lbl">${esc(t("stats_total_plays"))}</div>
+      </div>
+      <div class="stats-kpi-card">
+        <div class="stats-kpi-val">${s.unique_tracks}</div>
+        <div class="stats-kpi-lbl">${esc(t("stats_unique_tracks"))}</div>
+      </div>
+    </div>
+    ${artistsHtml}
+    ${tracksHtml}
+  `;
+
+  container.querySelectorAll("[data-stat-artist]").forEach(el => {
+    el.onclick = () => {
+      const inp = document.getElementById("search-input");
+      if (!inp) return;
+      inp.value = el.dataset.statArtist;
+      document.getElementById("btn-search-clear")?.classList.remove("hidden");
+      searchKind = "tracks";
+      document.querySelectorAll("#search-kind-seg .seg-btn").forEach(x => x.classList.toggle("active", x.dataset.kind === "tracks"));
+      doSearch();
+    };
+  });
+
+  const playable = topTracks.map(e => e.track);
+  container.querySelectorAll("[data-stat-tidx]").forEach(el => {
+    el.onclick = () => invoke("play_list", { tracks: playable, startIndex: Number(el.dataset.statTidx) });
+  });
+}
+
+function renderStatsView() {
+  renderStatsInto(document.getElementById("stats-content"));
+}
+
+function openResetStatsModal() {
+  openModal(t("nav_stats"), `
+    <p style="font-size:13px;color:var(--text-muted);line-height:1.5">${esc(t("stats_reset_confirm"))}</p>
+    <div class="modal-actions">
+      <button type="button" id="m-cancel" class="btn-surface sm">${esc(t("cancel"))}</button>
+      <button type="button" id="m-ok" class="btn-surface danger sm">${esc(t("stats_reset"))}</button>
+    </div>
+  `);
+  document.getElementById("m-cancel").onclick = closeModal;
+  document.getElementById("m-ok").onclick = async () => {
+    closeModal();
+    try {
+      await invoke("reset_listen_stats");
+      await loadListenStats(true);
+      showToast(t("stats_reset_done"));
+    } catch (err) {
+      showToast(String(err));
+    }
+  };
 }
 
 function eqBarsHtml(isPlaying) {
@@ -1645,10 +1809,10 @@ function renderSearchView() {
           </div>`;
       }).join("")}</div>`;
 
-    const likesShelf = likes.slice(0, 5);
-    const dlShelf = dlList.slice(0, 5);
-    const recentShelf = recent.slice(0, 5);
-    const plsShelf = localPls.slice(0, 5);
+    const likesShelf = likes.slice(0, 7);
+    const dlShelf = dlList.slice(0, 7);
+    const recentShelf = recent.slice(0, 7);
+    const plsShelf = localPls.slice(0, 7);
 
     const sectionHead = (title, moreAttr) => `
       <div class="section-row">
@@ -2024,6 +2188,9 @@ function renderLibraryView() {
       icon: ICONS.history,
       rowOpts: { emptyText: t("empty_history") },
     });
+  } else if (librarySection === "stats") {
+    document.getElementById("view-library")?.classList.remove("has-hero");
+    renderStatsInto(el);
   } else if (librarySection === "downloaded") {
     renderCollectionView(downloadedTracks, el, {
       title: t("lib_downloaded"),
@@ -2620,6 +2787,10 @@ function renderDrawer() {
     const curIdx = appState.current_index ?? -1;
     const nextIdx = (curIdx >= 0 && curIdx + 1 < q.length) ? curIdx + 1 : -1;
     const nextTr = nextIdx >= 0 ? q[nextIdx] : null;
+    const listenedMs = listenStats?.track_listen_map?.[tr.id] || 0;
+    const listenLineHtml = listenedMs >= 5000
+      ? `<div class="now-listen-stat">${esc(t("stats_listened_prefix"))}: ${esc(fmtListenDuration(listenedMs))}</div>`
+      : "";
     body.innerHTML = `
       <div class="now-panel">
         <div class="now-cover" id="now-panel-cover" title="${escAttr(t("tip_focus_mode"))}">
@@ -2629,6 +2800,7 @@ function renderDrawer() {
           <div style="min-width:0;flex:1">
             <div class="now-title">${esc(tr.title)}</div>
             <div class="now-artist">${esc(cleanArtist(tr))}</div>
+            ${listenLineHtml}
           </div>
           <div class="now-actions">
             <button type="button" id="now-btn-like" class="icon-btn ${isLiked ? "liked" : ""}" title="${escAttr(t("tip_like"))}">${isLiked ? ICONS.heartFilled : ICONS.heart}</button>
@@ -3108,6 +3280,9 @@ function renderActiveView() {
   if (activeView === "search") renderSearchView();
   else if (activeView === "library") renderLibraryView();
   else if (activeView === "queue") renderQueueView();
+  else if (activeView === "stats") {
+    loadListenStats(true);
+  }
   else if (activeView === "account") renderAccountView();
   else if (activeView === "settings") renderSettingsView();
 }
@@ -3273,6 +3448,10 @@ function initEvents() {
     if (appState?.queue?.length) startBatchDownload(appState.queue, "Queue");
   };
   document.getElementById("btn-queue-clear").onclick = () => invoke("queue_clear");
+  const btnStatsRefresh = document.getElementById("btn-stats-refresh");
+  if (btnStatsRefresh) btnStatsRefresh.onclick = () => loadListenStats(true);
+  const btnStatsReset = document.getElementById("btn-stats-reset");
+  if (btnStatsReset) btnStatsReset.onclick = openResetStatsModal;
   document.getElementById("btn-dl-folder").onclick = () => invoke("open_downloads_folder", { subfolder: lastDownloadFolder });
   document.getElementById("btn-dl-cancel").onclick = () => invoke("cancel_batch_download");
   document.getElementById("btn-open-url").onclick = openUrlModal;
@@ -3675,11 +3854,20 @@ async function boot() {
   renderAll();
   pushNavSnapshot();
 
-  // Preload downloaded tracks in background so Home "Downloaded" shelf appears smoothly
+  // Preload downloaded tracks and listening stats in background
   invoke("get_downloaded_tracks").then(list => {
     downloadedTracks = list || [];
     if (activeView === "search" && !searchResults && !drillDown) renderSearchView();
   }).catch(() => {});
+  loadListenStats(false);
+
+  if (statsRefreshTimer) clearInterval(statsRefreshTimer);
+  statsRefreshTimer = setInterval(() => {
+    if (document.hidden || appState?.status !== "Playing") return;
+    if (activeView === "stats" || (activeView === "library" && librarySection === "stats")) {
+      loadListenStats(true);
+    }
+  }, 3000);
 
   await listen("state:changed", async (ev) => {
     const prevTrackId = appState?.current_track?.id;
@@ -3714,6 +3902,7 @@ async function boot() {
     if (prevTrackId !== appState?.current_track?.id || prevLikedLen !== curLikedLen) {
       libraryData = await invoke("get_library");
       renderSidebarPlaylists();
+      if (prevTrackId !== appState?.current_track?.id) loadListenStats(true);
       if (activeView === "library" && librarySection === "history" && prevTrackId !== appState?.current_track?.id) {
         renderLibraryView();
       }

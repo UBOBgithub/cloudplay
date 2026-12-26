@@ -57,6 +57,12 @@
           <span data-i18n="nav_queue">Очередь</span>
           <span id="queue-count-badge" class="pill-count">0</span>
         </button>
+        <button type="button" id="btn-sb-stats" class="sb-nav-btn nav-btn" data-view="stats">
+          <span class="nav-ico" aria-hidden="true">
+            <svg class="ico" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19.5v-5"/><path d="M10 19.5v-10"/><path d="M15 19.5v-7"/><path d="M20 19.5v-14"/></svg>
+          </span>
+          <span data-i18n="nav_stats">Статистика</span>
+        </button>
       </nav>
 
       <div class="sidebar-pl-head">
@@ -143,6 +149,7 @@
                   <button type="button" class="seg-btn" data-sec="history" data-i18n="lib_history">История</button>
                   <button type="button" class="seg-btn" data-sec="playlists" data-i18n="playlists">Плейлисты</button>
                   <button type="button" class="seg-btn" data-sec="downloaded" data-i18n="lib_downloaded">Скачанные</button>
+                  <button type="button" class="seg-btn" data-sec="stats" data-i18n="nav_stats">Статистика</button>
                 </div>
                 <button type="button" id="btn-lib-downloadall" class="btn-surface sm" data-i18n="download_all">Скачать всё</button>
               </div>
@@ -174,6 +181,17 @@
               </div>
             </div>
             <div id="account-content" class="scroll-area"></div>
+          </section>
+
+          <section id="view-stats" class="view">
+            <div class="view-header">
+              <h1 data-i18n="nav_stats">Статистика</h1>
+              <div class="header-actions">
+                <button type="button" id="btn-stats-refresh" class="btn-surface sm" data-i18n="sync">Обновить</button>
+                <button type="button" id="btn-stats-reset" class="btn-surface danger sm" data-i18n="stats_reset">Сбросить</button>
+              </div>
+            </div>
+            <div id="stats-content" class="scroll-area"></div>
           </section>
 
           <section id="view-settings" class="view">

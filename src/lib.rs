@@ -792,6 +792,17 @@ fn get_library(state: State<Arc<BackendState>>) -> LocalLibrary {
 }
 
 #[tauri::command]
+fn get_listen_stats(state: State<Arc<BackendState>>) -> storage::ListenStatsSnapshot {
+    state.storage.lock().unwrap().build_listen_stats_snapshot()
+}
+
+#[tauri::command]
+fn reset_listen_stats(state: State<Arc<BackendState>>) -> Result<(), String> {
+    state.storage.lock().unwrap().reset_listen_stats();
+    Ok(())
+}
+
+#[tauri::command]
 fn toggle_like(app: AppHandle, state: State<Arc<BackendState>>, track: Track) -> bool {
     let liked = state.storage.lock().unwrap().toggle_local_like(&track);
     let has_token = state
@@ -1797,6 +1808,10 @@ pub fn run() {
                 let mut last_integ_sync = Instant::now();
                 let mut last_xfade_gain: f32 = 1.0;
                 let mut last_spec_enabled: bool = st_bg.config.lock().unwrap().visualizer_spectrum;
+                let mut last_listen_tick = Instant::now();
+                let mut last_listen_save = Instant::now();
+                let mut active_listen_track: Option<Track> = None;
+                let mut pending_listen_ms: u64 = 0;
 
                 loop {
                     tokio::select! {
@@ -2041,6 +2056,41 @@ pub fn run() {
                                     integ.update_now_playing(cur_track.as_ref(), status, pos);
                                 }
                             }
+
+                            // Accurate real-time listening time tracking (capped dt prevents sleep jumps)
+                            let dt_ms = (last_listen_tick.elapsed().as_millis() as u64).min(500);
+                            last_listen_tick = Instant::now();
+                            if status == PlaybackStatus::Playing {
+                                if let Some((cur_id, _)) = cur_id_dur {
+                                    if active_listen_track.as_ref().map(|t| t.id) != Some(cur_id) {
+                                        if pending_listen_ms > 0 {
+                                            if let Some(ref prev_tr) = active_listen_track {
+                                                st_bg.storage.lock().unwrap().add_listen_ms(prev_tr, pending_listen_ms, true);
+                                            }
+                                            pending_listen_ms = 0;
+                                            last_listen_save = Instant::now();
+                                        }
+                                        active_listen_track = st_bg.playback.lock().unwrap().current_track().cloned();
+                                    }
+                                    pending_listen_ms = pending_listen_ms.saturating_add(dt_ms);
+                                    if pending_listen_ms >= 1_000 {
+                                        let should_save = last_listen_save.elapsed() >= Duration::from_secs(15);
+                                        if let Some(ref tr) = active_listen_track {
+                                            st_bg.storage.lock().unwrap().add_listen_ms(tr, pending_listen_ms, should_save);
+                                        }
+                                        pending_listen_ms = 0;
+                                        if should_save {
+                                            last_listen_save = Instant::now();
+                                        }
+                                    }
+                                }
+                            } else if pending_listen_ms > 0 {
+                                if let Some(ref tr) = active_listen_track {
+                                    st_bg.storage.lock().unwrap().add_listen_ms(tr, pending_listen_ms, true);
+                                }
+                                pending_listen_ms = 0;
+                                last_listen_save = Instant::now();
+                            }
                         }
                     }
                 }
@@ -2096,6 +2146,8 @@ pub fn run() {
             queue_remove,
             queue_clear,
             get_library,
+            get_listen_stats,
+            reset_listen_stats,
             toggle_like,
             create_local_playlist,
             add_to_local_playlist,

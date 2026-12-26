@@ -19,6 +19,36 @@ pub struct HistoryEntry {
     pub played_at: DateTime<Utc>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TrackListenStat {
+    pub track: Track,
+    #[serde(default)]
+    pub listen_ms: u64,
+    #[serde(default)]
+    pub play_count: u32,
+    #[serde(default)]
+    pub last_played: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ArtistListenStat {
+    pub artist: String,
+    pub listen_ms: u64,
+    pub play_count: u64,
+    pub track_count: usize,
+    pub artwork_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ListenStatsSnapshot {
+    pub total_listen_ms: u64,
+    pub total_plays: u64,
+    pub unique_tracks: usize,
+    pub top_tracks: Vec<TrackListenStat>,
+    pub top_artists: Vec<ArtistListenStat>,
+    pub track_listen_map: HashMap<u64, u64>,
+}
+
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct LocalLibrary {
     #[serde(default)]
@@ -27,6 +57,10 @@ pub struct LocalLibrary {
     pub local_likes: Vec<Track>,
     #[serde(default)]
     pub local_playlists: Vec<Playlist>,
+    #[serde(default)]
+    pub listen_stats: HashMap<u64, TrackListenStat>,
+    #[serde(default)]
+    pub total_listen_ms: u64,
 }
 
 pub struct StorageManager {
@@ -60,17 +94,137 @@ impl StorageManager {
     }
 
     pub fn record_play(&mut self, track: &Track) {
+        let now = Utc::now();
         self.library.history.retain(|e| e.track.id != track.id);
         self.library.history.insert(
             0,
             HistoryEntry {
                 track: track.clone(),
-                played_at: Utc::now(),
+                played_at: now,
             },
         );
         if self.library.history.len() > MAX_HISTORY {
             self.library.history.truncate(MAX_HISTORY);
         }
+        let entry = self
+            .library
+            .listen_stats
+            .entry(track.id)
+            .or_insert_with(|| TrackListenStat {
+                track: track.clone(),
+                listen_ms: 0,
+                play_count: 0,
+                last_played: Some(now),
+            });
+        entry.play_count = entry.play_count.saturating_add(1);
+        entry.last_played = Some(now);
+        let prev_art = entry.track.artwork_url.clone();
+        entry.track = track.clone();
+        if entry.track.artwork_url.is_none() {
+            entry.track.artwork_url = prev_art;
+        }
+        let _ = self.save();
+    }
+
+    pub fn add_listen_ms(&mut self, track: &Track, delta_ms: u64, persist: bool) {
+        if delta_ms == 0 {
+            return;
+        }
+        let now = Utc::now();
+        self.library.total_listen_ms = self.library.total_listen_ms.saturating_add(delta_ms);
+        if let Some(entry) = self.library.listen_stats.get_mut(&track.id) {
+            entry.listen_ms = entry.listen_ms.saturating_add(delta_ms);
+            entry.last_played = Some(now);
+            if entry.track.artwork_url.is_none() && track.artwork_url.is_some() {
+                entry.track.artwork_url = track.artwork_url.clone();
+            }
+        } else {
+            self.library.listen_stats.insert(
+                track.id,
+                TrackListenStat {
+                    track: track.clone(),
+                    listen_ms: delta_ms,
+                    play_count: 1,
+                    last_played: Some(now),
+                },
+            );
+        }
+        if persist {
+            let _ = self.save();
+        }
+    }
+
+    pub fn build_listen_stats_snapshot(&self) -> ListenStatsSnapshot {
+        let mut entries: Vec<TrackListenStat> = self
+            .library
+            .listen_stats
+            .values()
+            .filter(|e| e.listen_ms > 0 || e.play_count > 0)
+            .cloned()
+            .collect();
+
+        let mut total_plays: u64 = 0;
+        let mut track_listen_map: HashMap<u64, u64> = HashMap::with_capacity(entries.len());
+        let mut artist_map: HashMap<String, ArtistListenStat> = HashMap::new();
+
+        for e in &entries {
+            total_plays = total_plays.saturating_add(e.play_count as u64);
+            track_listen_map.insert(e.track.id, e.listen_ms);
+            let raw_artist = e.track.artist.trim();
+            let clean_artist = raw_artist
+                .split_once(" / ")
+                .map(|(a, _)| a.trim())
+                .unwrap_or(raw_artist);
+            let artist_name = if clean_artist.is_empty() {
+                "Unknown"
+            } else {
+                clean_artist
+            };
+            let key = artist_name.to_lowercase();
+            let a_entry = artist_map.entry(key).or_insert_with(|| ArtistListenStat {
+                artist: artist_name.to_string(),
+                listen_ms: 0,
+                play_count: 0,
+                track_count: 0,
+                artwork_url: e.track.artwork_url.clone(),
+            });
+            a_entry.listen_ms = a_entry.listen_ms.saturating_add(e.listen_ms);
+            a_entry.play_count = a_entry.play_count.saturating_add(e.play_count as u64);
+            a_entry.track_count += 1;
+            if a_entry.artwork_url.is_none() && e.track.artwork_url.is_some() {
+                a_entry.artwork_url = e.track.artwork_url.clone();
+            }
+        }
+
+        let unique_tracks = entries.len();
+        entries.sort_by(|a, b| {
+            b.listen_ms
+                .cmp(&a.listen_ms)
+                .then_with(|| b.play_count.cmp(&a.play_count))
+        });
+        entries.truncate(100);
+
+        let mut top_artists: Vec<ArtistListenStat> = artist_map.into_values().collect();
+        top_artists.sort_by(|a, b| {
+            b.listen_ms
+                .cmp(&a.listen_ms)
+                .then_with(|| b.play_count.cmp(&a.play_count))
+        });
+        top_artists.truncate(20);
+
+        ListenStatsSnapshot {
+            total_listen_ms: self.library.total_listen_ms,
+            total_plays,
+            unique_tracks,
+            top_tracks: entries,
+            top_artists,
+            track_listen_map,
+        }
+    }
+
+    pub fn reset_listen_stats(&mut self) {
+        self.library.listen_stats.clear();
+        self.library.total_listen_ms = 0;
         let _ = self.save();
     }
 
@@ -531,4 +685,70 @@ pub async fn export_track_to_music(
     let out_dir = default_music_dir();
     let res = export_track_to_dir(track, client, cache, &out_dir).await?;
     Ok(res.path().clone())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_track(id: u64, artist: &str, title: &str) -> Track {
+        Track {
+            id,
+            title: title.to_string(),
+            artist: artist.to_string(),
+            artist_id: id,
+            duration_ms: 180_000,
+            full_duration_ms: 180_000,
+            artwork_url: None,
+            waveform_url: None,
+            permalink_url: String::new(),
+            is_go_plus: false,
+            playback_count: 0,
+            likes_count: 0,
+            track_authorization: None,
+            transcodings: Vec::new(),
+            local_path: None,
+        }
+    }
+
+    #[test]
+    fn test_listen_stats_accumulation() {
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "cloudplay_stats_test_{}",
+            std::time::SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _ = fs::create_dir_all(&tmp_dir);
+        let mut mgr = StorageManager::load(&tmp_dir);
+
+        let t1 = sample_track(1, "Alpha / SoundCloud Likes", "One");
+        let t2 = sample_track(2, "alpha", "Two");
+        let t3 = sample_track(3, "Beta", "Three");
+
+        mgr.record_play(&t1);
+        mgr.add_listen_ms(&t1, 15_000, false);
+        mgr.add_listen_ms(&t2, 45_000, false);
+        mgr.add_listen_ms(&t3, 30_000, true);
+
+        let snap = mgr.build_listen_stats_snapshot();
+        assert_eq!(snap.total_listen_ms, 90_000);
+        assert_eq!(snap.unique_tracks, 3);
+        assert_eq!(snap.total_plays, 3);
+        assert_eq!(snap.top_tracks[0].track.id, 2);
+        assert_eq!(snap.top_tracks[1].track.id, 3);
+        assert_eq!(snap.top_artists.len(), 2);
+        assert_eq!(snap.top_artists[0].listen_ms, 60_000);
+        assert_eq!(snap.top_artists[0].track_count, 2);
+        assert_eq!(*snap.track_listen_map.get(&1).unwrap(), 15_000);
+
+        mgr.reset_listen_stats();
+        let cleared = mgr.build_listen_stats_snapshot();
+        assert_eq!(cleared.total_listen_ms, 0);
+        assert_eq!(cleared.unique_tracks, 0);
+        assert!(cleared.top_tracks.is_empty());
+
+        let _ = fs::remove_dir_all(&tmp_dir);
+    }
 }
