@@ -1,12 +1,14 @@
 use anyhow::{anyhow, Result};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{SampleFormat, Stream, StreamConfig};
+use cpal::{FromSample, SampleFormat, SizedSample, Stream, StreamConfig};
 use ringbuf::traits::{Consumer, Observer, Split};
 use ringbuf::{HeapCons, HeapProd, HeapRb};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
+use tokio::sync::mpsc;
 
 use crate::audio::dsp::{AudioDsp, DspShared};
+use crate::audio::AudioEvent;
 
 pub struct AudioOutput {
     _keepalive_tx: std::sync::mpsc::Sender<()>,
@@ -49,6 +51,7 @@ impl AudioOutput {
         initial_volume: f32,
         dsp: DspShared,
         device_name: Option<&str>,
+        event_tx: Option<mpsc::UnboundedSender<AudioEvent>>,
     ) -> Result<(Self, HeapProd<f32>)> {
         let volume = Arc::new(AtomicU32::new(initial_volume.clamp(0.0, 1.0).to_bits()));
         let paused = Arc::new(AtomicBool::new(false));
@@ -67,6 +70,7 @@ impl AudioOutput {
         let clear_c = clear_flag.clone();
         let dsp_c = dsp.clone();
 
+        let err_tx = event_tx;
         std::thread::spawn(move || {
             let setup = (|| -> Result<(Stream, u32, u16, HeapProd<f32>)> {
                 let host = cpal::default_host();
@@ -100,21 +104,29 @@ impl AudioOutput {
                     let rb = HeapRb::<f32>::new(capacity);
                     let (prod, cons) = rb.split();
 
-                    let err_fn = |err| {
-                        let _ = err;
+                    let err_tx_cb = err_tx.clone();
+                    let err_fn = move |err: cpal::StreamError| {
+                        if let Some(ref tx) = err_tx_cb {
+                            let _ = tx.send(AudioEvent::Error(format!(
+                                "Audio device error: {}",
+                                err
+                            )));
+                        }
                     };
                     let audio_dsp = AudioDsp::new(sample_rate, channels, dsp_c);
+                    let params = StreamParams {
+                        cons,
+                        volume: vol_c,
+                        paused: pause_c,
+                        samples_played: played_c,
+                        clear_flag: clear_c,
+                        dsp: audio_dsp,
+                    };
 
                     let stream = match sample_format {
-                        SampleFormat::F32 => build_stream_f32(
-                            &device, &config, cons, vol_c, pause_c, played_c, clear_c, audio_dsp, err_fn,
-                        )?,
-                        SampleFormat::I16 => build_stream_i16(
-                            &device, &config, cons, vol_c, pause_c, played_c, clear_c, audio_dsp, err_fn,
-                        )?,
-                        SampleFormat::U16 => build_stream_u16(
-                            &device, &config, cons, vol_c, pause_c, played_c, clear_c, audio_dsp, err_fn,
-                        )?,
+                        SampleFormat::F32 => build_stream::<f32>(&device, &config, params, err_fn)?,
+                        SampleFormat::I16 => build_stream::<i16>(&device, &config, params, err_fn)?,
+                        SampleFormat::U16 => build_stream::<u16>(&device, &config, params, err_fn)?,
                         other => return Err(anyhow!("Unsupported audio sample format: {:?}", other)),
                     };
                     stream.play()?;
@@ -144,18 +156,26 @@ impl AudioOutput {
                         let rb = HeapRb::<f32>::new(capacity);
                         let (prod, cons) = rb.split();
                         let audio_dsp = AudioDsp::new(sr, ch, dsp_c.clone());
-                        let err_fn = |err| {
-                            let _ = err;
+                        let err_tx_cb = err_tx.clone();
+                        let err_fn = move |err: cpal::StreamError| {
+                            if let Some(ref tx) = err_tx_cb {
+                                let _ = tx.send(AudioEvent::Error(format!(
+                                    "Audio device error: {}",
+                                    err
+                                )));
+                            }
+                        };
+                        let params = StreamParams {
+                            cons,
+                            volume: vol_c.clone(),
+                            paused: pause_c.clone(),
+                            samples_played: played_c.clone(),
+                            clear_flag: clear_c.clone(),
+                            dsp: audio_dsp,
                         };
                         let res = match fmt {
-                            SampleFormat::F32 => build_stream_f32(
-                                &device, &config, cons, vol_c.clone(), pause_c.clone(),
-                                played_c.clone(), clear_c.clone(), audio_dsp, err_fn,
-                            ),
-                            SampleFormat::I16 => build_stream_i16(
-                                &device, &config, cons, vol_c.clone(), pause_c.clone(),
-                                played_c.clone(), clear_c.clone(), audio_dsp, err_fn,
-                            ),
+                            SampleFormat::F32 => build_stream::<f32>(&device, &config, params, err_fn),
+                            SampleFormat::I16 => build_stream::<i16>(&device, &config, params, err_fn),
                             _ => Err(anyhow!("Unsupported")),
                         };
                         match res {
@@ -222,151 +242,56 @@ impl AudioOutput {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn build_stream_f32(
-    device: &cpal::Device,
-    config: &StreamConfig,
-    mut cons: HeapCons<f32>,
+struct StreamParams {
+    cons: HeapCons<f32>,
     volume: Arc<AtomicU32>,
     paused: Arc<AtomicBool>,
     samples_played: Arc<AtomicU64>,
     clear_flag: Arc<AtomicBool>,
-    mut dsp: AudioDsp,
-    err_fn: impl FnMut(cpal::StreamError) + Send + 'static,
-) -> Result<Stream> {
-    let ch_count = config.channels.max(1) as usize;
-    let stream = device.build_output_stream(
-        config,
-        move |data: &mut [f32], _| {
-            if clear_flag.swap(false, Ordering::Acquire) {
-                while cons.try_pop().is_some() {}
-            }
-            if paused.load(Ordering::Relaxed) {
-                data.fill(0.0);
-                return;
-            }
-            let vol = f32::from_bits(volume.load(Ordering::Relaxed));
-            let mut played = 0u64;
-            for frame in data.chunks_mut(ch_count) {
-                if cons.occupied_len() >= ch_count {
-                    for (c, sample) in frame.iter_mut().enumerate() {
-                        if let Some(s) = cons.try_pop() {
-                            let processed = dsp.process_sample(c, s);
-                            *sample = (processed * vol).clamp(-1.0, 1.0);
-                            played += 1;
-                        } else {
-                            *sample = 0.0;
-                        }
-                    }
-                } else {
-                    frame.fill(0.0);
-                }
-            }
-            if played > 0 {
-                samples_played.fetch_add(played, Ordering::Relaxed);
-            }
-        },
-        err_fn,
-        None,
-    )?;
-    Ok(stream)
+    dsp: AudioDsp,
 }
 
-#[allow(clippy::too_many_arguments)]
-fn build_stream_i16(
+fn build_stream<T>(
     device: &cpal::Device,
     config: &StreamConfig,
-    mut cons: HeapCons<f32>,
-    volume: Arc<AtomicU32>,
-    paused: Arc<AtomicBool>,
-    samples_played: Arc<AtomicU64>,
-    clear_flag: Arc<AtomicBool>,
-    mut dsp: AudioDsp,
+    mut params: StreamParams,
     err_fn: impl FnMut(cpal::StreamError) + Send + 'static,
-) -> Result<Stream> {
+) -> Result<Stream>
+where
+    T: SizedSample + FromSample<f32> + Send + 'static,
+{
     let ch_count = config.channels.max(1) as usize;
+    let silence = T::from_sample(0.0);
     let stream = device.build_output_stream(
         config,
-        move |data: &mut [i16], _| {
-            if clear_flag.swap(false, Ordering::Acquire) {
-                while cons.try_pop().is_some() {}
+        move |data: &mut [T], _| {
+            if params.clear_flag.swap(false, Ordering::Acquire) {
+                while params.cons.try_pop().is_some() {}
             }
-            if paused.load(Ordering::Relaxed) {
-                data.fill(0);
+            if params.paused.load(Ordering::Relaxed) {
+                data.fill(silence);
                 return;
             }
-            let vol = f32::from_bits(volume.load(Ordering::Relaxed));
+            let vol = f32::from_bits(params.volume.load(Ordering::Relaxed));
+            params.dsp.begin_block();
             let mut played = 0u64;
             for frame in data.chunks_mut(ch_count) {
-                if cons.occupied_len() >= ch_count {
+                if params.cons.occupied_len() >= ch_count {
                     for (c, sample) in frame.iter_mut().enumerate() {
-                        if let Some(s) = cons.try_pop() {
-                            let processed = dsp.process_sample(c, s);
-                            let v = (processed * vol).clamp(-1.0, 1.0);
-                            *sample = (v * i16::MAX as f32) as i16;
+                        if let Some(s) = params.cons.try_pop() {
+                            let processed = params.dsp.process_sample(c, s);
+                            *sample = T::from_sample((processed * vol).clamp(-1.0, 1.0));
                             played += 1;
                         } else {
-                            *sample = 0;
+                            *sample = silence;
                         }
                     }
                 } else {
-                    frame.fill(0);
+                    frame.fill(silence);
                 }
             }
             if played > 0 {
-                samples_played.fetch_add(played, Ordering::Relaxed);
-            }
-        },
-        err_fn,
-        None,
-    )?;
-    Ok(stream)
-}
-
-#[allow(clippy::too_many_arguments)]
-fn build_stream_u16(
-    device: &cpal::Device,
-    config: &StreamConfig,
-    mut cons: HeapCons<f32>,
-    volume: Arc<AtomicU32>,
-    paused: Arc<AtomicBool>,
-    samples_played: Arc<AtomicU64>,
-    clear_flag: Arc<AtomicBool>,
-    mut dsp: AudioDsp,
-    err_fn: impl FnMut(cpal::StreamError) + Send + 'static,
-) -> Result<Stream> {
-    let ch_count = config.channels.max(1) as usize;
-    let stream = device.build_output_stream(
-        config,
-        move |data: &mut [u16], _| {
-            if clear_flag.swap(false, Ordering::Acquire) {
-                while cons.try_pop().is_some() {}
-            }
-            if paused.load(Ordering::Relaxed) {
-                data.fill(u16::MAX / 2);
-                return;
-            }
-            let vol = f32::from_bits(volume.load(Ordering::Relaxed));
-            let mut played = 0u64;
-            for frame in data.chunks_mut(ch_count) {
-                if cons.occupied_len() >= ch_count {
-                    for (c, sample) in frame.iter_mut().enumerate() {
-                        if let Some(s) = cons.try_pop() {
-                            let processed = dsp.process_sample(c, s);
-                            let v = ((processed * vol).clamp(-1.0, 1.0) * 0.5 + 0.5)
-                                * u16::MAX as f32;
-                            *sample = v as u16;
-                            played += 1;
-                        } else {
-                            *sample = u16::MAX / 2;
-                        }
-                    }
-                } else {
-                    frame.fill(u16::MAX / 2);
-                }
-            }
-            if played > 0 {
-                samples_played.fetch_add(played, Ordering::Relaxed);
+                params.samples_played.fetch_add(played, Ordering::Relaxed);
             }
         },
         err_fn,

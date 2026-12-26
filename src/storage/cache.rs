@@ -1,22 +1,44 @@
 use anyhow::Result;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 use std::time::SystemTime;
+
+fn compute_dir_size(dir: &Path) -> u64 {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .map(|e| {
+            let p = e.path();
+            match e.metadata() {
+                Ok(m) if m.is_file() => m.len(),
+                Ok(m) if m.is_dir() => compute_dir_size(&p),
+                _ => 0,
+            }
+        })
+        .sum()
+}
 
 #[derive(Clone)]
 pub struct AudioCache {
     dir: PathBuf,
     enabled: bool,
     max_bytes: u64,
+    total_bytes: Arc<AtomicU64>,
 }
 
 impl AudioCache {
     pub fn new(dir: PathBuf, enabled: bool, max_mb: u64) -> Self {
         let _ = fs::create_dir_all(&dir);
+        let initial = compute_dir_size(&dir);
         Self {
             dir,
             enabled,
             max_bytes: max_mb.saturating_mul(1024 * 1024),
+            total_bytes: Arc::new(AtomicU64::new(initial)),
         }
     }
 
@@ -68,23 +90,25 @@ impl AudioCache {
     }
 
     pub fn total_size_bytes(&self) -> u64 {
-        let Ok(entries) = fs::read_dir(&self.dir) else {
-            return 0;
-        };
-        entries
-            .flatten()
-            .filter_map(|e| e.metadata().ok())
-            .filter(|m| m.is_file())
-            .map(|m| m.len())
-            .sum()
+        self.total_bytes.load(Ordering::Relaxed)
+    }
+
+    pub fn refresh_size(&self) {
+        self.total_bytes.store(compute_dir_size(&self.dir), Ordering::Relaxed);
     }
 
     pub fn clear(&self) -> Result<()> {
         if let Ok(entries) = fs::read_dir(&self.dir) {
             for entry in entries.flatten() {
-                let _ = fs::remove_file(entry.path());
+                let p = entry.path();
+                if p.is_dir() {
+                    let _ = fs::remove_dir_all(&p);
+                } else {
+                    let _ = fs::remove_file(&p);
+                }
             }
         }
+        self.total_bytes.store(0, Ordering::Relaxed);
         Ok(())
     }
 
@@ -107,6 +131,7 @@ impl AudioCache {
 
         let mut total: u64 = files.iter().map(|(_, sz, _)| *sz).sum();
         if total <= self.max_bytes {
+            self.refresh_size();
             return Ok(());
         }
 
@@ -120,6 +145,7 @@ impl AudioCache {
                 total = total.saturating_sub(sz);
             }
         }
+        self.refresh_size();
         Ok(())
     }
 }

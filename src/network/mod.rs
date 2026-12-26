@@ -43,11 +43,14 @@ impl ConnectionMode {
 /// Reads Windows Internet Settings system proxy from HKCU Registry.
 #[cfg(target_os = "windows")]
 pub fn detect_windows_system_proxy() -> Option<String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
     let out = std::process::Command::new("reg")
         .args([
             "query",
             r"HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings",
         ])
+        .creation_flags(CREATE_NO_WINDOW)
         .output()
         .ok()?;
     let text = String::from_utf8_lossy(&out.stdout);
@@ -109,7 +112,7 @@ pub fn detect_windows_system_proxy() -> Option<String> {
         .filter(|s| !s.trim().is_empty())
 }
 
-/// Scans standard local proxy ports (v2rayN, Clash, Hiddify, Nekoray, Tor, ByeDPI, etc.).
+/// Scans standard local proxy ports (v2rayN, Clash, Hiddify, Nekoray, Tor, ByeDPI, etc.) in parallel.
 pub async fn detect_running_local_proxies() -> Vec<String> {
     let candidates: &[(&str, u16)] = &[
         ("socks5h", 10808), // v2rayN / Hiddify
@@ -120,21 +123,26 @@ pub async fn detect_running_local_proxies() -> Vec<String> {
         ("socks5h", 12334), // Hiddify
         ("socks5h", 9050),  // Tor
         ("http", 10809),    // v2rayN HTTP
-        ("http", 7890),     // Clash HTTP
         ("http", 8080),     // Generic HTTP proxy
     ];
 
-    let mut found = Vec::new();
-    for &(scheme, port) in candidates {
+    let checks = candidates.iter().map(|&(scheme, port)| async move {
         let addr = SocketAddr::from(([127, 0, 0, 1], port));
-        if tokio::time::timeout(Duration::from_millis(200), TcpStream::connect(addr))
+        let ok = tokio::time::timeout(Duration::from_millis(200), TcpStream::connect(addr))
             .await
-            .is_ok_and(|r| r.is_ok())
-        {
-            found.push(format!("{}://127.0.0.1:{}", scheme, port));
+            .is_ok_and(|r| r.is_ok());
+        if ok {
+            Some(format!("{}://127.0.0.1:{}", scheme, port))
+        } else {
+            None
         }
-    }
-    found
+    });
+
+    futures_util::future::join_all(checks)
+        .await
+        .into_iter()
+        .flatten()
+        .collect()
 }
 
 #[derive(Deserialize)]
@@ -185,6 +193,9 @@ impl DohResolver {
         }
 
         // Try DoH endpoints by IP (bypasses ISP DNS poisoning)
+        if !is_valid_hostname(host) {
+            return Err(anyhow!("Invalid hostname {}", host));
+        }
         let doh_urls = [
             format!("https://1.1.1.1/dns-query?name={}&type=A", host),
             format!("https://8.8.8.8/resolve?name={}&type=A", host),
@@ -225,12 +236,52 @@ impl DohResolver {
     }
 }
 
+fn is_valid_hostname(host: &str) -> bool {
+    !host.is_empty()
+        && host.len() <= 253
+        && host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
+}
+
+fn is_allowed_tunnel_host(host: &str) -> bool {
+    let h = host.to_ascii_lowercase();
+    const ALLOWED_SUFFIXES: &[&str] = &[
+        "soundcloud.com",
+        "sndcdn.com",
+        "lrclib.net",
+        "wsrv.nl",
+    ];
+    is_valid_hostname(&h)
+        && ALLOWED_SUFFIXES
+            .iter()
+            .any(|suffix| h == *suffix || h.ends_with(&format!(".{}", suffix)))
+}
+
+static DPI_PROXY_SINGLETON: std::sync::OnceLock<std::sync::Mutex<Option<String>>> =
+    std::sync::OnceLock::new();
+
 /// Starts an embedded zero-dependency loopback HTTP CONNECT tunnel with DoH + TLS Record Fragmentation.
-/// Returns the local proxy URL, e.g. `http://127.0.0.1:54321`.
+/// Reuses the running singleton listener if already started to avoid leaking ports/tasks on reconnect.
 pub async fn start_dpi_bypass_proxy() -> Result<String> {
+    let slot = DPI_PROXY_SINGLETON.get_or_init(|| std::sync::Mutex::new(None));
+    if let Ok(guard) = slot.lock() {
+        if let Some(ref existing) = *guard {
+            return Ok(existing.clone());
+        }
+    }
+
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let local_addr = listener.local_addr()?;
+    let url = format!("http://{}", local_addr);
     let resolver = DohResolver::new();
+
+    if let Ok(mut guard) = slot.lock() {
+        if let Some(ref existing) = *guard {
+            return Ok(existing.clone());
+        }
+        *guard = Some(url.clone());
+    }
 
     tokio::spawn(async move {
         loop {
@@ -244,7 +295,7 @@ pub async fn start_dpi_bypass_proxy() -> Result<String> {
         }
     });
 
-    Ok(format!("http://{}", local_addr))
+    Ok(url)
 }
 
 async fn handle_connect_client(mut client: TcpStream, resolver: DohResolver) -> Result<()> {
@@ -279,8 +330,15 @@ async fn handle_connect_client(mut client: TcpStream, resolver: DohResolver) -> 
 
     let (host, port) = target
         .rsplit_once(':')
-        .map(|(h, p)| (h.to_string(), p.parse::<u16>().unwrap_or(443)))
+        .map(|(h, p)| (h.to_string(), p.parse::<u16>().unwrap_or(0)))
         .unwrap_or_else(|| (target.to_string(), 443));
+
+    if port != 443 || !is_allowed_tunnel_host(&host) {
+        let _ = client
+            .write_all(b"HTTP/1.1 403 Forbidden\r\n\r\n")
+            .await;
+        return Ok(());
+    }
 
     let ips = resolver.resolve(&host).await?;
     let mut upstream_opt = None;

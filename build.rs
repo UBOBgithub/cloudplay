@@ -18,15 +18,38 @@ fn main() {
         let obj = out_dir.join("wv2_shim.o");
         let lib = out_dir.join("libWebView2Loader.dll.a");
 
-        let ok1 = Command::new("gcc")
+        let gcc_res = Command::new("gcc")
             .args(["-O2", "-c", "assets/wv2_shim.c", "-o", obj.to_str().unwrap()])
-            .status()
-            .is_ok_and(|s| s.success());
-        let ok2 = ok1
-            && Command::new("ar")
+            .status();
+        let ok1 = match gcc_res {
+            Ok(s) if s.success() => true,
+            Ok(s) => {
+                println!("cargo:warning=gcc failed compiling assets/wv2_shim.c (status: {})", s);
+                false
+            }
+            Err(e) => {
+                println!("cargo:warning=Failed to invoke gcc for assets/wv2_shim.c: {}", e);
+                false
+            }
+        };
+        let ok2 = if ok1 {
+            match Command::new("ar")
                 .args(["rcs", lib.to_str().unwrap(), obj.to_str().unwrap()])
                 .status()
-                .is_ok_and(|s| s.success());
+            {
+                Ok(s) if s.success() => true,
+                Ok(s) => {
+                    println!("cargo:warning=ar failed archiving libWebView2Loader.dll.a (status: {})", s);
+                    false
+                }
+                Err(e) => {
+                    println!("cargo:warning=Failed to invoke ar for libWebView2Loader.dll.a: {}", e);
+                    false
+                }
+            }
+        } else {
+            false
+        };
 
         if ok2 {
             // ld automatically picks our static libWebView2Loader.dll.a before the DLL import lib!

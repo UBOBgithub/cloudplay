@@ -32,6 +32,7 @@ pub struct AudioEngine {
     output: std::sync::RwLock<AudioOutput>,
     dsp: DspShared,
     prod: Arc<std::sync::Mutex<Option<HeapProd<f32>>>>,
+    device_gen: Arc<AtomicU64>,
     stop_flag: Arc<AtomicBool>,
     seek_request_ms: Arc<AtomicI64>,
     base_position_ms: Arc<AtomicU64>,
@@ -51,11 +52,17 @@ impl AudioEngine {
         event_tx: mpsc::UnboundedSender<AudioEvent>,
     ) -> Result<Self> {
         let dsp = DspShared::new(eq_preset, normalize);
-        let (output, prod) = AudioOutput::open(initial_volume, dsp.clone(), initial_device)?;
+        let (output, prod) = AudioOutput::open(
+            initial_volume,
+            dsp.clone(),
+            initial_device,
+            Some(event_tx.clone()),
+        )?;
         Ok(Self {
             output: std::sync::RwLock::new(output),
             dsp,
             prod: Arc::new(std::sync::Mutex::new(Some(prod))),
+            device_gen: Arc::new(AtomicU64::new(0)),
             stop_flag: Arc::new(AtomicBool::new(false)),
             seek_request_ms: Arc::new(AtomicI64::new(-1)),
             base_position_ms: Arc::new(AtomicU64::new(0)),
@@ -68,6 +75,9 @@ impl AudioEngine {
 
     pub fn switch_output_device(&self, device_name: Option<&str>, volume: f32) -> Result<()> {
         self.stop();
+        // Bump generation so any late-exiting decoder thread drops its stale producer instead of
+        // overwriting the newly opened device's ring buffer producer.
+        self.device_gen.fetch_add(1, Ordering::AcqRel);
         // Wait briefly for any active decoder thread to return the old ringbuf producer
         let mut old_prod = None;
         for _ in 0..80 {
@@ -77,7 +87,12 @@ impl AudioEngine {
             }
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
-        let (new_output, new_prod) = AudioOutput::open(volume, self.dsp.clone(), device_name)?;
+        let (new_output, new_prod) = AudioOutput::open(
+            volume,
+            self.dsp.clone(),
+            device_name,
+            Some(self.event_tx.clone()),
+        )?;
         {
             let mut out_guard = self.output.write().unwrap();
             *out_guard = new_output;
@@ -227,6 +242,8 @@ impl AudioEngine {
         self.stop();
 
         let prod_holder = self.prod.clone();
+        let dev_gen_holder = self.device_gen.clone();
+        let my_dev_gen = self.device_gen.load(Ordering::Acquire);
         self.stop_flag.store(true, Ordering::Release);
         let engine_stop = self.stop_flag.clone();
         let seek_req = self.seek_request_ms.clone();
@@ -404,7 +421,9 @@ impl AudioEngine {
                     let dl_cache = cache.clone();
 
                     rt_handle.spawn(async move {
+                        let cleanup_part = dl_part.clone();
                         download_urls_to_file(http, urls, dl_part, final_cache, dl_shared).await;
+                        let _ = std::fs::remove_file(&cleanup_part);
                         let _ = dl_cache.evict_if_needed();
                     });
 
@@ -447,7 +466,11 @@ impl AudioEngine {
                 }
             })();
 
-            *prod_holder.lock().unwrap() = Some(prod);
+            if dev_gen_holder.load(Ordering::Acquire) == my_dev_gen {
+                *prod_holder.lock().unwrap() = Some(prod);
+            } else {
+                drop(prod);
+            }
 
             match result {
                 Ok(true) => {

@@ -8,6 +8,10 @@ use std::path::PathBuf;
 
 use crate::audio::dsp::EqPreset;
 
+fn default_true() -> bool {
+    true
+}
+
 pub fn default_hotkeys() -> HashMap<String, String> {
     [
         ("play_pause", "Space"),
@@ -46,8 +50,11 @@ pub struct AppConfig {
     pub cache_enabled: bool,
     /// Maximum disk cache size in megabytes (LRU eviction).
     pub cache_max_mb: u64,
-    /// Enable Discord Rich Presence.
+    /// Enable Discord Rich Presence (requires a valid user Discord Application ID).
     pub discord_rpc: bool,
+    /// Optional Discord Application ID for Rich Presence.
+    #[serde(default)]
+    pub discord_app_id: String,
     /// Enable global media keys & Windows SMTC / OS media controls.
     pub media_keys: bool,
     /// Playback volume (0.0 to 1.0).
@@ -66,11 +73,13 @@ pub struct AppConfig {
     pub language: String,
     /// Enable built-in DPI bypass (DoH + TLS ClientHello split) when direct connection is blocked.
     pub dpi_bypass: bool,
-    /// Show track cover art in the player bar.
-    pub show_cover_art: bool,
-    /// Show SoundCloud-style waveform visualization.
-    pub show_waveform: bool,
-    /// Smooth crossfade duration in seconds (0 = off, 2..5 = fade-out/fade-in).
+    /// Enable dynamic cover-art color adaptation & blurred backdrop.
+    #[serde(default = "default_true")]
+    pub dynamic_theme: bool,
+    /// Show remaining time instead of total track duration in the player bar.
+    #[serde(default)]
+    pub show_remaining_time: bool,
+    /// Smooth fade duration in seconds (0 = off, 2..5 = fade-out/fade-in).
     pub crossfade_secs: u8,
     /// Optional preferred audio output device name (None = system default).
     pub output_device: Option<String>,
@@ -88,7 +97,8 @@ impl Default for AppConfig {
             skip_go_plus_previews: false,
             cache_enabled: true,
             cache_max_mb: 512,
-            discord_rpc: true,
+            discord_rpc: false,
+            discord_app_id: String::new(),
             media_keys: true,
             volume: 0.8,
             autoplay_related: true,
@@ -98,8 +108,8 @@ impl Default for AppConfig {
             close_to_tray: true,
             language: "ru".to_string(),
             dpi_bypass: true,
-            show_cover_art: true,
-            show_waveform: true,
+            dynamic_theme: true,
+            show_remaining_time: false,
             crossfade_secs: 0,
             output_device: None,
             hotkeys: default_hotkeys(),
@@ -149,7 +159,18 @@ impl AppConfig {
         }
         let raw = fs::read_to_string(&paths.config_file)
             .with_context(|| format!("Failed to read config at {:?}", paths.config_file))?;
-        let cfg: Self = toml::from_str(&raw).unwrap_or_default();
+        let cfg: Self = match toml::from_str(&raw) {
+            Ok(c) => c,
+            Err(e) => {
+                let bak = paths.config_file.with_extension("toml.bak");
+                let _ = fs::copy(&paths.config_file, &bak);
+                eprintln!(
+                    "cloudplay: failed to parse config.toml ({}); backed up to {:?}",
+                    e, bak
+                );
+                Self::default()
+            }
+        };
         Ok(cfg)
     }
 

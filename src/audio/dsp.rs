@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use serde::{Deserialize, Serialize};
 
 pub const SPECTRUM_BANDS: usize = 32;
-const FFT_SIZE: usize = 256;
+const FFT_SIZE: usize = 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum EqPreset {
@@ -209,14 +209,16 @@ pub struct AudioDsp {
     sample_rate: f32,
     channels: usize,
     active_preset: u8,
+    block_normalize: bool,
+    block_spectrum: bool,
     filters: Vec<[Biquad; 5]>, // per channel
     rms_env: f32,
     rms_alpha: f32,
     hann: [f32; FFT_SIZE],
+    twiddles: Vec<(f32, f32)>,
     bin_ranges: [(usize, usize); SPECTRUM_BANDS],
     fft_buf: [f32; FFT_SIZE],
     fft_pos: usize,
-    fft_skip: u8,
     smooth_bars: [f32; SPECTRUM_BANDS],
     shared: DspShared,
 }
@@ -233,26 +235,41 @@ impl AudioDsp {
         for i in 0..FFT_SIZE {
             hann[i] = 0.5 * (1.0 - (2.0 * PI * i as f32 / (FFT_SIZE - 1) as f32).cos());
         }
+        let mut twiddles = Vec::with_capacity(12);
+        let mut stage_len = 2usize;
+        while stage_len <= FFT_SIZE {
+            let ang = -2.0 * PI / stage_len as f32;
+            twiddles.push((ang.cos(), ang.sin()));
+            stage_len <<= 1;
+        }
+        let max_bin = FFT_SIZE / 2;
+        let min_f = 45.0_f32;
+        let max_f = (sr * 0.45).max(min_f + 100.0);
+        let ratio = max_f / min_f;
         let mut bin_ranges = [(1usize, 2usize); SPECTRUM_BANDS];
         for b in 0..SPECTRUM_BANDS {
-            let f0 = 120.0_f32.powf(b as f32 / SPECTRUM_BANDS as f32);
-            let f1 = 120.0_f32.powf((b + 1) as f32 / SPECTRUM_BANDS as f32);
-            let bin_start = (f0.floor() as usize).clamp(1, FFT_SIZE / 2 - 1);
-            let bin_end = (f1.ceil() as usize).clamp(bin_start + 1, FFT_SIZE / 2);
+            let f0 = min_f * ratio.powf(b as f32 / SPECTRUM_BANDS as f32);
+            let f1 = min_f * ratio.powf((b + 1) as f32 / SPECTRUM_BANDS as f32);
+            let bin_start = ((f0 * FFT_SIZE as f32) / sr).floor() as usize;
+            let bin_end = ((f1 * FFT_SIZE as f32) / sr).ceil() as usize;
+            let bin_start = bin_start.clamp(1, max_bin - 1);
+            let bin_end = bin_end.clamp(bin_start + 1, max_bin);
             bin_ranges[b] = (bin_start, bin_end);
         }
         let mut dsp = Self {
             sample_rate: sr,
             channels: ch,
             active_preset: 255,
+            block_normalize: shared.normalize.load(Ordering::Relaxed),
+            block_spectrum: shared.spectrum_enabled.load(Ordering::Relaxed),
             filters: vec![[Biquad::identity(); 5]; ch],
             rms_env: 0.04,
             rms_alpha,
             hann,
+            twiddles,
             bin_ranges,
             fft_buf: [0.0; FFT_SIZE],
             fft_pos: 0,
-            fft_skip: 0,
             smooth_bars: [0.0; SPECTRUM_BANDS],
             shared,
         };
@@ -276,15 +293,21 @@ impl AudioDsp {
         }
     }
 
-    /// Processes a single interleaved frame (all channels) in-place, returning the processed samples
-    /// and updating the real-time FFT spectrum every 256 frames (~5.3 ms at 48 kHz).
+    /// Refreshes cached atomic DSP flags once per audio callback block (zero per-sample atomics).
     #[inline]
-    pub fn process_sample(&mut self, ch_idx: usize, mut sample: f32) -> f32 {
+    pub fn begin_block(&mut self) {
         let preset_id = self.shared.eq_preset.load(Ordering::Relaxed);
         if preset_id != self.active_preset {
             self.rebuild_filters(preset_id);
         }
+        self.block_normalize = self.shared.normalize.load(Ordering::Relaxed);
+        self.block_spectrum = self.shared.spectrum_enabled.load(Ordering::Relaxed);
+    }
 
+    /// Processes a single interleaved sample using cached block DSP settings
+    /// and updates the 1024-pt FFT spectrum (~46.9 Hz/bin at 48 kHz).
+    #[inline]
+    pub fn process_sample(&mut self, ch_idx: usize, mut sample: f32) -> f32 {
         // 1. 5-band Biquad EQ (skip when Flat)
         if self.active_preset != 0 {
             let c = ch_idx.min(self.channels - 1);
@@ -294,7 +317,7 @@ impl AudioDsp {
         }
 
         // 2. Auto-normalization (slow 3.5s RMS loudness leveling + transparent peak limiter)
-        if self.shared.normalize.load(Ordering::Relaxed) {
+        if self.block_normalize {
             let sq = sample * sample;
             self.rms_env = self.rms_env * (1.0 - self.rms_alpha) + sq * self.rms_alpha;
             let rms = self.rms_env.sqrt().max(0.03);
@@ -307,21 +330,17 @@ impl AudioDsp {
             sample = sample.clamp(-1.0, 1.0);
         }
 
-        // 3. Feed mono-ish channel 0 into FFT spectrum window (~46.8 Hz, skipped when hidden or Wave mode)
+        // 3. Feed channel 0 into FFT spectrum window (~46.8 Hz at 48 kHz, skipped when hidden or Bar mode)
         if ch_idx == 0 {
-            if self.shared.spectrum_enabled.load(Ordering::Relaxed) {
+            if self.block_spectrum {
                 self.fft_buf[self.fft_pos] = sample;
                 self.fft_pos += 1;
                 if self.fft_pos >= FFT_SIZE {
                     self.fft_pos = 0;
-                    if self.fft_skip == 0 {
-                        self.compute_spectrum();
-                    }
-                    self.fft_skip = (self.fft_skip + 1) & 3;
+                    self.compute_spectrum();
                 }
             } else if self.fft_pos != 0 {
                 self.fft_pos = 0;
-                self.fft_skip = 0;
             }
         }
 
@@ -353,10 +372,9 @@ impl AudioDsp {
         }
 
         let mut len = 2usize;
+        let mut stage = 0usize;
         while len <= FFT_SIZE {
-            let ang = -2.0 * PI / len as f32;
-            let wlen_re = ang.cos();
-            let wlen_im = ang.sin();
+            let (wlen_re, wlen_im) = self.twiddles[stage];
             let half = len >> 1;
             let mut i = 0;
             while i < FFT_SIZE {
@@ -379,6 +397,7 @@ impl AudioDsp {
                 i += len;
             }
             len <<= 1;
+            stage += 1;
         }
 
         // Map bins 1..128 onto 32 spectrum bars using precomputed log ranges (zero powf() calls)
@@ -425,7 +444,8 @@ mod tests {
     fn test_dsp_fft_produces_energy() {
         let shared = DspShared::new(EqPreset::BassBoost, true);
         let mut dsp = AudioDsp::new(48000, 2, shared.clone());
-        for i in 0..512 {
+        dsp.begin_block();
+        for i in 0..1024 {
             let s = (2.0 * PI * 440.0 * i as f32 / 48000.0).sin() * 0.5;
             let _ = dsp.process_sample(0, s);
             let _ = dsp.process_sample(1, s);
@@ -439,6 +459,7 @@ mod tests {
         let shared = DspShared::new(EqPreset::Flat, false);
         shared.set_spectrum_enabled(false);
         let mut dsp = AudioDsp::new(48000, 2, shared.clone());
+        dsp.begin_block();
         for i in 0..1024 {
             let s = (2.0 * PI * 440.0 * i as f32 / 48000.0).sin() * 0.5;
             let _ = dsp.process_sample(0, s);

@@ -1,9 +1,14 @@
 #include <windows.h>
 
+#ifndef LOAD_LIBRARY_SEARCH_SYSTEM32
+#define LOAD_LIBRARY_SEARCH_SYSTEM32 0x00000800
+#endif
+
 static HMODULE get_wv2_mod(void) {
     HMODULE h = GetModuleHandleW(L"WebView2Loader.dll");
     if (!h) {
-        h = LoadLibraryW(L"WebView2Loader.dll");
+        /* Restrict fallback search to System32 to avoid CWD DLL hijacking. */
+        h = LoadLibraryExW(L"WebView2Loader.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
     }
     return h;
 }

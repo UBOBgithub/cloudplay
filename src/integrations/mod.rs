@@ -3,13 +3,13 @@ use discord_rich_presence::{activity, DiscordIpc, DiscordIpcClient};
 #[cfg(not(target_os = "android"))]
 use souvlaki::{MediaControlEvent, MediaControls, MediaMetadata, MediaPlayback, PlatformConfig};
 #[cfg(not(target_os = "android"))]
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::mpsc;
 
 use crate::models::{PlaybackStatus, Track};
 
 #[cfg(not(target_os = "android"))]
-const DISCORD_APP_ID: &str = "1289654321098765432";
+const DISCORD_RETRY_BACKOFF: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Clone)]
 pub enum MediaCommand {
@@ -26,6 +26,8 @@ pub struct Integrations {
     controls: Option<MediaControls>,
     discord: Option<DiscordIpcClient>,
     discord_enabled: bool,
+    discord_app_id: String,
+    last_discord_attempt: Option<Instant>,
 }
 
 #[cfg(not(target_os = "android"))]
@@ -33,6 +35,7 @@ impl Integrations {
     pub fn new(
         enable_media_keys: bool,
         enable_discord: bool,
+        discord_app_id: &str,
         hwnd_raw: Option<*mut std::ffi::c_void>,
         tx: mpsc::UnboundedSender<MediaCommand>,
     ) -> Self {
@@ -42,8 +45,10 @@ impl Integrations {
             None
         };
 
-        let discord = if enable_discord {
-            init_discord()
+        let app_id = discord_app_id.trim().to_string();
+        let active = enable_discord && !app_id.is_empty();
+        let discord = if active {
+            init_discord(&app_id)
         } else {
             None
         };
@@ -52,19 +57,27 @@ impl Integrations {
             controls,
             discord,
             discord_enabled: enable_discord,
+            discord_app_id: app_id,
+            last_discord_attempt: if active { Some(Instant::now()) } else { None },
         }
     }
 
-    pub fn set_discord_enabled(&mut self, enabled: bool) {
+    pub fn set_discord_config(&mut self, enabled: bool, app_id: &str) {
+        let new_id = app_id.trim().to_string();
+        let id_changed = new_id != self.discord_app_id;
         self.discord_enabled = enabled;
-        if !enabled {
+        self.discord_app_id = new_id;
+        if !enabled || self.discord_app_id.is_empty() || id_changed {
             if let Some(ref mut d) = self.discord {
                 let _ = d.clear_activity();
                 let _ = d.close();
             }
             self.discord = None;
-        } else if self.discord.is_none() {
-            self.discord = init_discord();
+            self.last_discord_attempt = None;
+        }
+        if self.discord_enabled && !self.discord_app_id.is_empty() && self.discord.is_none() {
+            self.last_discord_attempt = Some(Instant::now());
+            self.discord = init_discord(&self.discord_app_id);
         }
     }
 
@@ -102,10 +115,17 @@ impl Integrations {
             }
         }
 
-        // 2. Update Discord Rich Presence
-        if self.discord_enabled {
+        // 2. Update Discord Rich Presence (only when user provided a real Application ID)
+        if self.discord_enabled && !self.discord_app_id.is_empty() {
             if self.discord.is_none() {
-                self.discord = init_discord();
+                let can_retry = self
+                    .last_discord_attempt
+                    .map(|t| t.elapsed() >= DISCORD_RETRY_BACKOFF)
+                    .unwrap_or(true);
+                if can_retry {
+                    self.last_discord_attempt = Some(Instant::now());
+                    self.discord = init_discord(&self.discord_app_id);
+                }
             }
             if let Some(ref mut client) = self.discord {
                 match (track, status) {
@@ -198,8 +218,11 @@ fn init_media_controls(
 }
 
 #[cfg(not(target_os = "android"))]
-fn init_discord() -> Option<DiscordIpcClient> {
-    let mut client = DiscordIpcClient::new(DISCORD_APP_ID).ok()?;
+fn init_discord(app_id: &str) -> Option<DiscordIpcClient> {
+    if app_id.is_empty() {
+        return None;
+    }
+    let mut client = DiscordIpcClient::new(app_id).ok()?;
     client.connect().ok()?;
     Some(client)
 }
@@ -212,13 +235,14 @@ impl Integrations {
     pub fn new(
         _enable_media_keys: bool,
         _enable_discord: bool,
+        _discord_app_id: &str,
         _hwnd_raw: Option<*mut std::ffi::c_void>,
         _tx: mpsc::UnboundedSender<MediaCommand>,
     ) -> Self {
         Self
     }
 
-    pub fn set_discord_enabled(&mut self, _enabled: bool) {}
+    pub fn set_discord_config(&mut self, _enabled: bool, _app_id: &str) {}
 
     pub fn update_now_playing(
         &mut self,

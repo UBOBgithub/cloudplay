@@ -72,10 +72,24 @@ impl StorageManager {
     pub fn load(data_dir: &std::path::Path) -> Self {
         let library_path = data_dir.join("library.json");
         let library = if library_path.exists() {
-            fs::read_to_string(&library_path)
-                .ok()
-                .and_then(|s| serde_json::from_str(&s).ok())
-                .unwrap_or_default()
+            match fs::read_to_string(&library_path) {
+                Ok(s) => match serde_json::from_str(&s) {
+                    Ok(lib) => lib,
+                    Err(e) => {
+                        let bak = library_path.with_extension("json.bak");
+                        let _ = fs::copy(&library_path, &bak);
+                        eprintln!(
+                            "cloudplay: failed to parse library.json ({}); backed up to {:?}",
+                            e, bak
+                        );
+                        LocalLibrary::default()
+                    }
+                },
+                Err(e) => {
+                    eprintln!("cloudplay: failed to read library.json ({})", e);
+                    LocalLibrary::default()
+                }
+            }
         } else {
             LocalLibrary::default()
         };
@@ -345,8 +359,12 @@ pub fn load_artwork_index() -> std::collections::HashMap<String, String> {
         .unwrap_or_default()
 }
 
+static ART_INDEX_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+
 /// Merges `artwork_url` entries for a slice of tracks into `Music/cloudplay/.artwork_index.json`.
 pub fn record_tracks_artwork(tracks: &[Track]) {
+    let lock = ART_INDEX_LOCK.get_or_init(|| Mutex::new(()));
+    let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
     let mut map = load_artwork_index();
     let mut changed = false;
     for t in tracks {

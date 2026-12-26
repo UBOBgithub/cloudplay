@@ -51,6 +51,9 @@ impl Track {
             t.mime_type.contains("audio/mpeg") && !t.mime_type.contains("mpegurl")
         };
         let is_mp4 = |t: &&Transcoding| t.mime_type.contains("audio/mp4");
+        let is_supported = |t: &&Transcoding| {
+            !t.mime_type.contains("mpegurl") && !t.mime_type.contains("opus")
+        };
 
         self.transcodings
             .iter()
@@ -65,12 +68,12 @@ impl Track {
                     .iter()
                     .find(|t| t.protocol == "hls" && is_mp3(t))
             })
+            .or_else(|| self.transcodings.iter().find(is_supported))
             .or_else(|| {
                 self.transcodings
                     .iter()
-                    .find(|t| !t.mime_type.contains("mpegurl"))
+                    .find(|t| !t.mime_type.contains("opus"))
             })
-            .or_else(|| self.transcodings.first())
     }
 }
 

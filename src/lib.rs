@@ -79,7 +79,6 @@ struct PlaybackShared {
     shuffle: bool,
     shuffle_order: Vec<usize>,
     repeat: RepeatMode,
-    waveform_peaks: Vec<u8>,
     prebuffered_for_track: Option<u64>,
     connection_label: String,
     client_ready: bool,
@@ -97,7 +96,6 @@ impl PlaybackShared {
             shuffle: false,
             shuffle_order: Vec::new(),
             repeat: RepeatMode::Off,
-            waveform_peaks: Vec::new(),
             prebuffered_for_track: None,
             connection_label: "Connecting...".into(),
             client_ready: false,
@@ -221,7 +219,7 @@ pub struct BackendState {
     window_visible: AtomicBool,
     download_active: Arc<AtomicBool>,
     download_cancel: Arc<AtomicBool>,
-    art_http: tokio::sync::OnceCell<reqwest::Client>,
+    art_http: RwLock<Option<reqwest::Client>>,
     art_mem_cache: Mutex<VecDeque<(u64, Vec<u8>)>>,
     art_sem: Arc<Semaphore>,
     rt_handle: tokio::runtime::Handle,
@@ -236,9 +234,10 @@ struct FullStateSnapshot {
     current_index: Option<usize>,
     shuffle: bool,
     repeat: RepeatMode,
-    waveform_peaks: Vec<u8>,
     spectrum_bars: Vec<u8>,
     config: AppConfig,
+    has_oauth_token: bool,
+    app_version: String,
     cache_size_bytes: u64,
     connection_label: String,
     client_ready: bool,
@@ -278,11 +277,15 @@ struct SettingsPatch {
     skip_go_plus_previews: Option<bool>,
     cache_enabled: Option<bool>,
     discord_rpc: Option<bool>,
+    discord_app_id: Option<String>,
     close_to_tray: Option<bool>,
     dpi_bypass: Option<bool>,
+    dynamic_theme: Option<bool>,
+    show_remaining_time: Option<bool>,
     language: Option<String>,
     proxy: Option<String>,
     oauth_token: Option<String>,
+    clear_oauth_token: Option<bool>,
     crossfade_secs: Option<u8>,
     output_device: Option<String>,
     hotkeys: Option<std::collections::HashMap<String, String>>,
@@ -291,7 +294,13 @@ struct SettingsPatch {
 impl BackendState {
     fn snapshot(&self) -> FullStateSnapshot {
         let pb = self.playback.lock().unwrap();
-        let cfg = self.config.lock().unwrap().clone();
+        let mut cfg = self.config.lock().unwrap().clone();
+        let has_oauth_token = cfg
+            .oauth_token
+            .as_deref()
+            .is_some_and(|s| !s.trim().is_empty());
+        // Never broadcast the raw secret oauth_token in IPC state snapshots
+        cfg.oauth_token = None;
         let cache_sz = self.cache.lock().unwrap().total_size_bytes();
         let liked_ids: Vec<u64> = self
             .storage
@@ -322,9 +331,10 @@ impl BackendState {
             current_index: pb.current_index,
             shuffle: pb.shuffle,
             repeat: pb.repeat,
-            waveform_peaks: pb.waveform_peaks.clone(),
             spectrum_bars: spectrum,
             config: cfg,
+            has_oauth_token,
+            app_version: env!("CARGO_PKG_VERSION").to_string(),
             cache_size_bytes: cache_sz,
             connection_label: pb.connection_label.clone(),
             client_ready: pb.client_ready,
@@ -343,24 +353,29 @@ impl BackendState {
         let _ = app.emit("app:toast", msg.into());
     }
 
-    async fn get_art_http_client(&self) -> reqwest::Client {
-        self.art_http
-            .get_or_init(|| async {
-                let sc_client = self.sc.read().unwrap().clone();
-                if sc_client.mode.proxy_url().is_some() {
-                    return sc_client.http;
-                }
-                reqwest::Client::builder()
-                    .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/128.0.0.0 Safari/537.36")
-                    .connect_timeout(Duration::from_secs(5))
-                    .timeout(Duration::from_secs(10))
-                    .pool_max_idle_per_host(12)
-                    .no_proxy()
-                    .build()
-                    .unwrap_or(sc_client.http)
-            })
-            .await
-            .clone()
+    fn get_art_http_client(&self) -> reqwest::Client {
+        if let Some(existing) = self.art_http.read().unwrap().clone() {
+            return existing;
+        }
+        let sc_client = self.sc.read().unwrap().clone();
+        let client = if sc_client.mode.proxy_url().is_some() {
+            sc_client.http
+        } else {
+            reqwest::Client::builder()
+                .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/128.0.0.0 Safari/537.36")
+                .connect_timeout(Duration::from_secs(5))
+                .timeout(Duration::from_secs(10))
+                .pool_max_idle_per_host(12)
+                .no_proxy()
+                .build()
+                .unwrap_or(sc_client.http)
+        };
+        *self.art_http.write().unwrap() = Some(client.clone());
+        client
+    }
+
+    fn invalidate_art_http_client(&self) {
+        *self.art_http.write().unwrap() = None;
     }
 
     async fn fetch_artwork_cached(&self, url: &str) -> Result<Vec<u8>, String> {
@@ -409,7 +424,7 @@ impl BackendState {
             }
         }
 
-        let http = self.get_art_http_client().await;
+        let http = self.get_art_http_client();
         let dim = if url.contains("-t500x500.") { 500 } else { 300 };
         // Normalize to -t500x500. for crisp source, fall back to -large. if needed
         let src_hi = url
@@ -421,7 +436,12 @@ impl BackendState {
             .replace("-t300x300.", "-large.")
             .replace("-t200x200.", "-large.");
 
+        // Try direct SoundCloud CDN first; fall back to wsrv.nl only if direct fetch fails
+        // (so VPN/proxy/non-RU users never contact a third-party image proxy).
         let candidates = [
+            src_hi.clone(),
+            url.to_string(),
+            src_orig.clone(),
             format!(
                 "https://wsrv.nl/?url={}&w={}&h={}&fit=cover&output=webp",
                 percent_encode(&src_hi),
@@ -434,7 +454,6 @@ impl BackendState {
                 dim,
                 dim
             ),
-            url.to_string(),
         ];
 
         let mut fetched: Option<Vec<u8>> = None;
@@ -459,7 +478,9 @@ impl BackendState {
             ART_TMP_SEQ.fetch_add(1, Ordering::Relaxed)
         ));
         if tokio::fs::write(&tmp, &bytes).await.is_ok() {
-            let _ = tokio::fs::rename(&tmp, &cache_file).await;
+            if tokio::fs::rename(&tmp, &cache_file).await.is_ok() {
+                self.cache.lock().unwrap().refresh_size();
+            }
         }
         {
             let mut mem = self.art_mem_cache.lock().unwrap();
@@ -488,7 +509,6 @@ impl BackendState {
             }
             let cloned = t.clone();
             pb.current_index = Some(idx);
-            pb.waveform_peaks.clear();
             pb.prebuffered_for_track = None;
             cloned
         };
@@ -497,31 +517,8 @@ impl BackendState {
         let client = self.sc.read().unwrap().clone();
         let cache = self.cache.lock().unwrap().clone();
         self.audio
-            .play_track(track.clone(), client.clone(), cache, self.rt_handle.clone());
+            .play_track(track, client, cache, self.rt_handle.clone());
         self.emit_state(app);
-
-        // Fetch waveform peaks asynchronously
-        if let Some(wf_url) = track.waveform_url.clone() {
-            let app_clone = app.clone();
-            let tid = track.id;
-            self.rt_handle.spawn(async move {
-                if let Ok(peaks) = client.fetch_waveform(&wf_url, 180).await {
-                    let st = app_clone.state::<Arc<BackendState>>();
-                    let updated = {
-                        let mut pb = st.playback.lock().unwrap();
-                        if pb.current_track().map(|t| t.id) == Some(tid) {
-                            pb.waveform_peaks = peaks;
-                            true
-                        } else {
-                            false
-                        }
-                    };
-                    if updated {
-                        st.emit_state(&app_clone);
-                    }
-                }
-            });
-        }
     }
 }
 
@@ -756,8 +753,9 @@ fn queue_append(app: AppHandle, state: State<Arc<BackendState>>, track: Track) {
 
 #[tauri::command]
 fn queue_remove(app: AppHandle, state: State<Arc<BackendState>>, index: usize) {
-    {
+    let stop_audio = {
         let mut pb = state.playback.lock().unwrap();
+        let mut should_stop = false;
         if index < pb.queue.len() {
             pb.queue.remove(index);
             if let Some(cur) = pb.current_index {
@@ -765,10 +763,16 @@ fn queue_remove(app: AppHandle, state: State<Arc<BackendState>>, index: usize) {
                     pb.current_index = Some(cur - 1);
                 } else if index == cur {
                     pb.current_index = None;
+                    pb.status = PlaybackStatus::Stopped;
+                    should_stop = true;
                 }
             }
             pb.rebuild_shuffle_order();
         }
+        should_stop
+    };
+    if stop_audio {
+        state.audio.stop();
     }
     state.emit_state(&app);
 }
@@ -812,12 +816,16 @@ fn toggle_like(app: AppHandle, state: State<Arc<BackendState>>, track: Track) ->
         .oauth_token
         .as_deref()
         .is_some_and(|s| !s.is_empty());
-    if liked && has_token {
+    if has_token {
         let st = state.inner().clone();
         let tid = track.id;
         state.rt_handle.spawn(async move {
             let client = st.sc.read().unwrap().clone();
-            let _ = client.like_track(tid).await;
+            if liked {
+                let _ = client.like_track(tid).await;
+            } else {
+                let _ = client.unlike_track(tid).await;
+            }
         });
     }
     state.emit_state(&app);
@@ -878,11 +886,13 @@ async fn sync_account(
 
 #[tauri::command]
 async fn fetch_lyrics(
+    state: State<'_, Arc<BackendState>>,
     artist: String,
     title: String,
     duration_ms: Option<u64>,
 ) -> Result<LyricsData, String> {
-    crate::lyrics::fetch_lyrics(&artist, &title, duration_ms)
+    let http = state.sc.read().unwrap().http.clone();
+    crate::lyrics::fetch_lyrics(&http, &artist, &title, duration_ms)
         .await
         .map_err(|e| e.to_string())
 }
@@ -1054,7 +1064,7 @@ fn cancel_batch_download(state: State<'_, Arc<BackendState>>) {
 }
 
 #[tauri::command]
-fn get_downloaded_tracks(state: State<'_, Arc<BackendState>>) -> Vec<Track> {
+async fn get_downloaded_tracks(state: State<'_, Arc<BackendState>>) -> Result<Vec<Track>, String> {
     let mut extra_art = std::collections::HashMap::new();
     {
         let lib = &state.storage.lock().unwrap().library;
@@ -1079,7 +1089,9 @@ fn get_downloaded_tracks(state: State<'_, Arc<BackendState>>) -> Vec<Track> {
             }
         }
     }
-    scan_downloaded_tracks_with_art(&extra_art)
+    tokio::task::spawn_blocking(move || scan_downloaded_tracks_with_art(&extra_art))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -1087,45 +1099,63 @@ fn get_downloaded_keys() -> Vec<String> {
     downloaded_track_keys()
 }
 
+fn ensure_within_dir(root: &std::path::Path, candidate: &std::path::Path) -> Result<std::path::PathBuf, String> {
+    let canon_root = std::fs::canonicalize(root)
+        .map_err(|_| "Downloads folder does not exist".to_string())?;
+    let canon_target = std::fs::canonicalize(candidate)
+        .map_err(|_| "Path does not exist".to_string())?;
+    if !canon_target.starts_with(&canon_root) {
+        return Err("Refusing path outside Music\\cloudplay".into());
+    }
+    Ok(canon_target)
+}
+
 #[tauri::command]
 fn delete_downloaded_track(path: String) -> Result<(), String> {
-    let p = std::path::PathBuf::from(&path);
     let root = default_music_dir();
-    if !p.starts_with(&root) {
-        return Err("Refusing to delete file outside Music\\cloudplay".into());
+    let p = std::path::PathBuf::from(&path);
+    let canon_p = ensure_within_dir(&root, &p)?;
+    if !canon_p.is_file() {
+        return Err("Target path is not a file".into());
     }
-    std::fs::remove_file(&p).map_err(|e| e.to_string())
+    std::fs::remove_file(&canon_p).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 fn open_downloads_folder(subfolder: Option<String>) -> Result<String, String> {
-    let mut dir = default_music_dir();
+    let root = default_music_dir();
+    let _ = std::fs::create_dir_all(&root);
+    let mut dir = root.clone();
     if let Some(sub) = subfolder
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
         let p = std::path::PathBuf::from(sub);
-        if p.is_absolute() && p.exists() {
-            dir = p;
+        if p.is_absolute() {
+            dir = ensure_within_dir(&root, &p)?;
         } else {
             dir = dir.join(sanitize_filename(sub));
         }
     }
     let _ = std::fs::create_dir_all(&dir);
+    let canon_dir = ensure_within_dir(&root, &dir)?;
+    if !canon_dir.is_dir() {
+        return Err("Target path is not a directory".into());
+    }
     #[cfg(target_os = "windows")]
     {
-        let _ = std::process::Command::new("explorer.exe").arg(&dir).spawn();
+        let _ = std::process::Command::new("explorer.exe").arg(&canon_dir).spawn();
     }
     #[cfg(target_os = "macos")]
     {
-        let _ = std::process::Command::new("open").arg(&dir).spawn();
+        let _ = std::process::Command::new("open").arg(&canon_dir).spawn();
     }
     #[cfg(target_os = "linux")]
     {
-        let _ = std::process::Command::new("xdg-open").arg(&dir).spawn();
+        let _ = std::process::Command::new("xdg-open").arg(&canon_dir).spawn();
     }
-    Ok(dir.display().to_string())
+    Ok(canon_dir.display().to_string())
 }
 
 #[tauri::command]
@@ -1160,14 +1190,28 @@ async fn update_settings(
             cfg.cache_enabled = v;
             state.cache.lock().unwrap().set_limits(v, cfg.cache_max_mb);
         }
+        let mut discord_changed = false;
         if let Some(v) = patch.discord_rpc {
             cfg.discord_rpc = v;
+            discord_changed = true;
+        }
+        if let Some(id) = patch.discord_app_id {
+            cfg.discord_app_id = id.trim().to_string();
+            discord_changed = true;
+        }
+        if discord_changed {
             if let Some(ref mut integ) = *state.integrations.lock().unwrap() {
-                integ.set_discord_enabled(v);
+                integ.set_discord_config(cfg.discord_rpc, &cfg.discord_app_id);
             }
         }
         if let Some(v) = patch.close_to_tray {
             cfg.close_to_tray = v;
+        }
+        if let Some(v) = patch.dynamic_theme {
+            cfg.dynamic_theme = v;
+        }
+        if let Some(v) = patch.show_remaining_time {
+            cfg.show_remaining_time = v;
         }
         if let Some(v) = patch.crossfade_secs {
             cfg.crossfade_secs = v.min(10);
@@ -1192,14 +1236,15 @@ async fn update_settings(
                 reconnect = true;
             }
         }
-        if let Some(t) = patch.oauth_token {
-            let clean = if t.trim().is_empty() {
-                None
-            } else {
-                Some(t.trim().to_string())
-            };
-            if cfg.oauth_token != clean {
-                cfg.oauth_token = clean;
+        if patch.clear_oauth_token == Some(true) {
+            if cfg.oauth_token.is_some() {
+                cfg.oauth_token = None;
+                reconnect = true;
+            }
+        } else if let Some(t) = patch.oauth_token {
+            let clean = t.trim().to_string();
+            if !clean.is_empty() && cfg.oauth_token.as_deref() != Some(clean.as_str()) {
+                cfg.oauth_token = Some(clean);
                 reconnect = true;
             }
         }
@@ -1244,22 +1289,38 @@ async fn update_settings(
         }
     }
 
+    let mut reconnect_err: Option<String> = None;
     if reconnect {
-        if let Ok(new_client) = SoundCloudClient::connect_smart(&updated, false).await {
-            let route = new_client.mode.label();
-            let _ = new_client.ensure_client_id().await;
-            *state.sc.write().unwrap() = new_client;
-            let mut pb = state.playback.lock().unwrap();
-            pb.connection_label = route;
-            pb.client_ready = true;
-            if updated.oauth_token.is_none() {
-                pb.account_user = None;
+        crate::audio::decoder::reset_cdn_throttle_state();
+        state.invalidate_art_http_client();
+        match SoundCloudClient::connect_smart(&updated, false).await {
+            Ok(new_client) => {
+                let route = new_client.mode.label();
+                let _ = new_client.ensure_client_id().await;
+                *state.sc.write().unwrap() = new_client;
+                let mut pb = state.playback.lock().unwrap();
+                pb.connection_label = route;
+                pb.client_ready = true;
+                if updated.oauth_token.is_none() {
+                    pb.account_user = None;
+                }
+            }
+            Err(e) => {
+                let mut pb = state.playback.lock().unwrap();
+                pb.connection_label = "Offline".into();
+                pb.client_ready = false;
+                reconnect_err = Some(format!("Reconnect failed: {}", e));
             }
         }
     }
 
     state.emit_state(&app);
-    Ok(updated)
+    if let Some(err) = reconnect_err {
+        return Err(err);
+    }
+    let mut redacted = updated;
+    redacted.oauth_token = None;
+    Ok(redacted)
 }
 
 #[tauri::command]
@@ -1270,6 +1331,7 @@ fn list_audio_devices() -> Vec<String> {
 #[tauri::command]
 fn clear_cache(app: AppHandle, state: State<Arc<BackendState>>) -> u64 {
     let _ = state.cache.lock().unwrap().clear();
+    state.art_mem_cache.lock().unwrap().clear();
     let sz = state.cache.lock().unwrap().total_size_bytes();
     state.emit_state(&app);
     sz
@@ -1318,6 +1380,8 @@ async fn reconnect(
     app: AppHandle,
     state: State<'_, Arc<BackendState>>,
 ) -> Result<String, String> {
+    crate::audio::decoder::reset_cdn_throttle_state();
+    state.invalidate_art_http_client();
     let cfg = state.config.lock().unwrap().clone();
     let client = SoundCloudClient::connect_smart(&cfg, false)
         .await
@@ -1459,25 +1523,35 @@ pub fn run() {
                             tr.protocol,
                             &stream_url[..52.min(stream_url.len())]
                         );
-                        let segs =
-                            crate::audio::decoder::fetch_hls_segments(&client.http, &stream_url)
-                                .await?;
-                        println!("HLS segments: {}", segs.len());
-                        let mut buf = Vec::new();
-                        for s in segs.iter().take(2) {
-                            let b =
-                                crate::audio::decoder::fetch_url_range_chunked(&client.http, s)
+                        let (buf, ext) = if tr.protocol == "hls" {
+                            let segs =
+                                crate::audio::decoder::fetch_hls_segments(&client.http, &stream_url)
                                     .await?;
-                            buf.extend_from_slice(&b);
-                        }
-                        println!("Downloaded first 2 segments: {} bytes", buf.len());
+                            println!("HLS segments: {}", segs.len());
+                            let mut b_all = Vec::new();
+                            for s in segs.iter().take(2) {
+                                let b =
+                                    crate::audio::decoder::fetch_url_range_chunked(&client.http, s)
+                                        .await?;
+                                b_all.extend_from_slice(&b);
+                            }
+                            println!("Downloaded first 2 segments: {} bytes", b_all.len());
+                            let e = if tr.mime_type.contains("mp4") { "m4a" } else { "mp3" };
+                            (b_all, e)
+                        } else {
+                            let b_all =
+                                crate::audio::decoder::fetch_url_range_chunked(&client.http, &stream_url)
+                                    .await?;
+                            println!("Downloaded progressive stream: {} bytes", b_all.len());
+                            (b_all, "mp3")
+                        };
                         let cursor = std::io::Cursor::new(buf);
                         let mss = symphonia::core::io::MediaSourceStream::new(
                             Box::new(cursor),
                             Default::default(),
                         );
                         let mut hint = symphonia::core::probe::Hint::new();
-                        hint.with_extension("m4a");
+                        hint.with_extension(ext);
                         let mut probed = symphonia::default::get_probe().format(
                             &hint,
                             mss,
@@ -1522,7 +1596,7 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol("scart", move |ctx, request, responder| {
             let uri_str = request.uri().to_string();
             let raw_url = extract_query_param(&uri_str, "u").unwrap_or_default();
-            if !raw_url.starts_with("https://") {
+            if !is_allowed_artwork_url(&raw_url) {
                 responder.respond(
                     tauri::http::Response::builder()
                         .status(400)
@@ -1627,7 +1701,7 @@ pub fn run() {
             window_visible: AtomicBool::new(true),
             download_active: Arc::new(AtomicBool::new(false)),
             download_cancel: Arc::new(AtomicBool::new(false)),
-            art_http: tokio::sync::OnceCell::new(),
+            art_http: RwLock::new(None),
             art_mem_cache: Mutex::new(VecDeque::with_capacity(ART_MEM_CACHE_CAP)),
             art_sem: Arc::new(Semaphore::new(6)),
             rt_handle: rt_handle.clone(),
@@ -1651,7 +1725,13 @@ pub fn run() {
         });
         {
             let cfg = backend_setup.config.lock().unwrap().clone();
-            let integ = Integrations::new(cfg.media_keys, cfg.discord_rpc, hwnd_raw, media_tx);
+            let integ = Integrations::new(
+                cfg.media_keys,
+                cfg.discord_rpc,
+                &cfg.discord_app_id,
+                hwnd_raw,
+                media_tx,
+            );
             *backend_setup.integrations.lock().unwrap() = Some(integ);
         }
 
@@ -1810,6 +1890,7 @@ pub fn run() {
                 let mut last_spec_enabled: bool = st_bg.config.lock().unwrap().visualizer_spectrum;
                 let mut last_listen_tick = Instant::now();
                 let mut last_listen_save = Instant::now();
+                let mut last_audio_pos_ms: u64 = 0;
                 let mut active_listen_track: Option<Track> = None;
                 let mut pending_listen_ms: u64 = 0;
 
@@ -1830,8 +1911,8 @@ pub fn run() {
                                     #[cfg(not(target_os = "android"))]
                                     if let Some(tray) = h_bg.tray_by_id("main-tray") {
                                         let tip = match (&cur_track, status) {
-                                            (Some(t), PlaybackStatus::Playing) => format!("▶ {} — {} | cloudplay", t.title, t.artist),
-                                            (Some(t), PlaybackStatus::Paused) => format!("❚❚ {} — {} | cloudplay", t.title, t.artist),
+                                            (Some(t), PlaybackStatus::Playing) => format!("{} — {} (Playing) | cloudplay", t.title, t.artist),
+                                            (Some(t), PlaybackStatus::Paused) => format!("{} — {} (Paused) | cloudplay", t.title, t.artist),
                                             _ => "cloudplay — SoundCloud".into(),
                                         };
                                         let _ = tray.set_tooltip(Some(tip));
@@ -2057,10 +2138,20 @@ pub fn run() {
                                 }
                             }
 
-                            // Accurate real-time listening time tracking (capped dt prevents sleep jumps)
+                            // Accurate real-time listening time tracking: only count while audio actually
+                            // advances and volume is audible (prevents buffering/muted inflation).
                             let dt_ms = (last_listen_tick.elapsed().as_millis() as u64).min(500);
                             last_listen_tick = Instant::now();
-                            if status == PlaybackStatus::Playing {
+                            let cur_pos_ms = if status == PlaybackStatus::Playing {
+                                st_bg.audio.current_position_ms()
+                            } else {
+                                0
+                            };
+                            let is_advancing = status == PlaybackStatus::Playing
+                                && base_vol > 0.001
+                                && cur_pos_ms != last_audio_pos_ms;
+                            last_audio_pos_ms = cur_pos_ms;
+                            if is_advancing {
                                 if let Some((cur_id, _)) = cur_id_dur {
                                     if active_listen_track.as_ref().map(|t| t.id) != Some(cur_id) {
                                         if pending_listen_ms > 0 {
@@ -2114,6 +2205,16 @@ pub fn run() {
                     st.audio.stop();
                     let _ = st.config.lock().unwrap().save(&st.paths);
                     let _ = st.storage.lock().unwrap().save();
+                }
+            }
+            WindowEvent::Resized(size) => {
+                let is_min = size.width == 0 || size.height == 0;
+                st.window_visible.store(!is_min, Ordering::Relaxed);
+                if is_min {
+                    st.audio.set_spectrum_enabled(false);
+                } else {
+                    let viz = st.config.lock().unwrap().visualizer_spectrum;
+                    st.audio.set_spectrum_enabled(viz);
                 }
             }
             WindowEvent::Focused(true) => {
@@ -2174,39 +2275,29 @@ pub fn run() {
     drop(rt);
 }
 
-fn extract_query_param(uri: &str, key: &str) -> Option<String> {
-    let (_, query) = uri.split_once('?')?;
-    let prefix = format!("{}=", key);
-    for pair in query.split('&') {
-        if let Some(val) = pair.strip_prefix(&prefix) {
-            return Some(percent_decode(val));
-        }
+fn is_allowed_artwork_url(raw: &str) -> bool {
+    let Ok(parsed) = reqwest::Url::parse(raw) else {
+        return false;
+    };
+    if parsed.scheme() != "https" {
+        return false;
     }
-    None
+    let Some(host) = parsed.host_str() else {
+        return false;
+    };
+    let h = host.to_ascii_lowercase();
+    h == "sndcdn.com"
+        || h.ends_with(".sndcdn.com")
+        || h == "soundcloud.com"
+        || h.ends_with(".soundcloud.com")
 }
 
-fn percent_decode(input: &str) -> String {
-    let bytes = input.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            let h1 = (bytes[i + 1] as char).to_digit(16);
-            let h2 = (bytes[i + 2] as char).to_digit(16);
-            if let (Some(a), Some(b)) = (h1, h2) {
-                out.push(((a << 4) | b) as u8);
-                i += 3;
-                continue;
-            }
-        } else if bytes[i] == b'+' {
-            out.push(b' ');
-            i += 1;
-            continue;
-        }
-        out.push(bytes[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
+fn extract_query_param(uri: &str, key: &str) -> Option<String> {
+    let parsed = reqwest::Url::parse(uri).ok()?;
+    parsed
+        .query_pairs()
+        .find(|(k, _)| k == key)
+        .map(|(_, v)| v.into_owned())
 }
 
 fn percent_encode(input: &str) -> String {
@@ -2244,5 +2335,40 @@ fn detect_image_mime(bytes: &[u8]) -> &'static str {
         "image/gif"
     } else {
         "image/jpeg"
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_is_allowed_artwork_url() {
+        assert!(is_allowed_artwork_url("https://i1.sndcdn.com/artworks-123-t500x500.jpg"));
+        assert!(is_allowed_artwork_url("https://sndcdn.com/a.png"));
+        assert!(is_allowed_artwork_url("https://soundcloud.com/a.jpg"));
+        assert!(!is_allowed_artwork_url("http://i1.sndcdn.com/artworks-123.jpg"));
+        assert!(!is_allowed_artwork_url("https://evil.com/i1.sndcdn.com/a.jpg"));
+        assert!(!is_allowed_artwork_url("file:///etc/passwd"));
+    }
+
+    #[test]
+    fn test_ensure_within_dir_blocks_traversal() {
+        let base = std::env::temp_dir().join(format!(
+            "cloudplay_guard_test_{}",
+            std::process::id()
+        ));
+        let inner = base.join("downloads");
+        let outside = base.join("secret.txt");
+        let inside = inner.join("track.mp3");
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&inner).unwrap();
+        std::fs::write(&outside, b"secret").unwrap();
+        std::fs::write(&inside, b"audio").unwrap();
+
+        assert!(ensure_within_dir(&inner, &inside).is_ok());
+        assert!(ensure_within_dir(&inner, &inner.join("..").join("secret.txt")).is_err());
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

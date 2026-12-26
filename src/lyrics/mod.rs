@@ -63,41 +63,61 @@ fn pick_best_item(items: Vec<LrcLibItem>, duration_ms: Option<u64>, require_sync
     candidates.into_iter().next()
 }
 
-/// Fetches synced or plain lyrics from the free, keyless LRCLIB API.
-pub async fn fetch_lyrics(artist: &str, title: &str, duration_ms: Option<u64>) -> Result<LyricsData> {
-    let http = Client::builder()
-        .user_agent("cloudplay/0.2.0")
-        .timeout(Duration::from_secs(8))
-        .build()?;
-
+/// Fetches synced or plain lyrics from the free, keyless LRCLIB API using the shared HTTP client.
+pub async fn fetch_lyrics(
+    http: &Client,
+    artist: &str,
+    title: &str,
+    duration_ms: Option<u64>,
+) -> Result<LyricsData> {
+    let ua = concat!("cloudplay/", env!("CARGO_PKG_VERSION"));
     let clean_title = clean_track_title(title);
 
     // 1. Try direct search on lrclib.net (preferring synced + closest duration match)
     let query = format!("{} {}", artist, clean_title);
     let resp = http
         .get("https://lrclib.net/api/search")
+        .header("User-Agent", ua)
+        .timeout(Duration::from_secs(8))
         .query(&[("q", query.as_str())])
         .send()
         .await?
         .error_for_status()?;
 
     let items: Vec<LrcLibItem> = resp.json().await?;
-    if let Some(item) = pick_best_item(items, duration_ms, true) {
-        return Ok(build_lyrics(item));
+    let plain_fallback = pick_best_item(items, duration_ms, false);
+    if let Some(ref item) = plain_fallback {
+        if item
+            .synced_lyrics
+            .as_deref()
+            .is_some_and(|s| !s.trim().is_empty())
+        {
+            return Ok(build_lyrics(plain_fallback.unwrap()));
+        }
     }
 
     // 2. Fallback: search by cleaned title only (SoundCloud uploader name often differs from artist)
-    let resp2 = http
+    if let Ok(resp2) = http
         .get("https://lrclib.net/api/search")
+        .header("User-Agent", ua)
+        .timeout(Duration::from_secs(8))
         .query(&[("q", clean_title.as_str())])
         .send()
-        .await?
-        .error_for_status()?;
-    let items2: Vec<LrcLibItem> = resp2.json().await?;
-    let best2 = pick_best_item(items2, duration_ms, false)
-        .ok_or_else(|| anyhow!("Lyrics not found for '{}'", clean_title))?;
+        .await
+        .and_then(|r| r.error_for_status())
+    {
+        if let Ok(items2) = resp2.json::<Vec<LrcLibItem>>().await {
+            if let Some(synced_best) = pick_best_item(items2, duration_ms, true) {
+                return Ok(build_lyrics(synced_best));
+            }
+        }
+    }
 
-    Ok(build_lyrics(best2))
+    if let Some(fallback) = plain_fallback {
+        return Ok(build_lyrics(fallback));
+    }
+
+    Err(anyhow!("Lyrics not found for '{}'", clean_title))
 }
 
 fn build_lyrics(item: LrcLibItem) -> LyricsData {
@@ -119,34 +139,53 @@ fn build_lyrics(item: LrcLibItem) -> LyricsData {
     }
 }
 
-/// Strips common SoundCloud noise like "(Official Audio)", "[Free DL]", etc.
+/// Strips common SoundCloud noise like "(Official Audio)", "[Free DL]", etc. (case-insensitive).
 fn clean_track_title(title: &str) -> String {
     let mut s = title.to_string();
-    for pat in ["(Official Audio)", "(Official Video)", "[Free DL]", "(Lyrics)"] {
-        s = s.replace(pat, "");
+    for pat in [
+        r"(?i)\(\s*official\s+audio\s*\)",
+        r"(?i)\(\s*official\s+video\s*\)",
+        r"(?i)\[\s*free\s*dl\s*\]",
+        r"(?i)\(\s*lyrics\s*\)",
+    ] {
+        if let Ok(re) = regex::Regex::new(pat) {
+            s = re.replace_all(&s, "").to_string();
+        }
     }
     s.trim().to_string()
 }
 
-/// Parses `[mm:ss.xx] line` LRC format into timestamped lines.
+/// Parses `[mm:ss.xx] line` LRC format (including multi-timestamp lines) into sorted timestamped lines.
 pub fn parse_lrc(lrc: &str) -> Vec<SyncedLine> {
     let mut out = Vec::new();
     for line in lrc.lines() {
-        let trimmed = line.trim();
-        if let Some(rest) = trimmed.strip_prefix('[') {
-            if let Some((ts, text)) = rest.split_once(']') {
-                if let Some((m_str, s_str)) = ts.split_once(':') {
-                    if let (Ok(mins), Ok(secs)) = (m_str.parse::<u64>(), s_str.parse::<f64>()) {
-                        let time_ms = mins * 60_000 + (secs * 1000.0).round() as u64;
-                        out.push(SyncedLine {
-                            time_ms,
-                            text: text.trim().to_string(),
-                        });
-                    }
+        let mut rest = line.trim();
+        let mut timestamps = Vec::new();
+        while let Some(after_open) = rest.strip_prefix('[') {
+            let Some((ts, after_close)) = after_open.split_once(']') else {
+                break;
+            };
+            if let Some((m_str, s_str)) = ts.split_once(':') {
+                if let (Ok(mins), Ok(secs)) = (m_str.parse::<u64>(), s_str.parse::<f64>()) {
+                    let time_ms = mins * 60_000 + (secs * 1000.0).round() as u64;
+                    timestamps.push(time_ms);
+                    rest = after_close;
+                    continue;
                 }
+            }
+            break;
+        }
+        let text = rest.trim();
+        if !timestamps.is_empty() && !text.is_empty() {
+            for time_ms in timestamps {
+                out.push(SyncedLine {
+                    time_ms,
+                    text: text.to_string(),
+                });
             }
         }
     }
+    out.sort_by_key(|l| l.time_ms);
     out
 }
 
@@ -162,5 +201,18 @@ mod tests {
         assert_eq!(lines[0].time_ms, 12_500);
         assert_eq!(lines[0].text, "Hello world");
         assert_eq!(lines[1].time_ms, 65_000);
+    }
+
+    #[test]
+    fn test_parse_lrc_multi_timestamp() {
+        let lrc = "[00:12.00][01:05.50] Chorus line\n[00:30.00] Verse";
+        let lines = parse_lrc(lrc);
+        assert_eq!(lines.len(), 3);
+        assert_eq!(lines[0].time_ms, 12_000);
+        assert_eq!(lines[0].text, "Chorus line");
+        assert_eq!(lines[1].time_ms, 30_000);
+        assert_eq!(lines[1].text, "Verse");
+        assert_eq!(lines[2].time_ms, 65_500);
+        assert_eq!(lines[2].text, "Chorus line");
     }
 }

@@ -109,12 +109,6 @@ struct StreamUrlResponse {
     url: String,
 }
 
-#[derive(Debug, Deserialize)]
-struct WaveformResponse {
-    #[serde(default)]
-    samples: Vec<u16>,
-}
-
 fn convert_user(u: RawUser) -> Artist {
     Artist {
         id: u.id,
@@ -274,13 +268,16 @@ impl SoundCloudClient {
         let resp = self.apply_auth(req).await.send().await?;
         let raw: RawPlaylist = resp.error_for_status()?.json().await?;
 
-        let mut hydrated_tracks = Vec::new();
+        let mut order: Vec<u64> = Vec::with_capacity(raw.tracks.len());
+        let mut by_id: std::collections::HashMap<u64, Track> =
+            std::collections::HashMap::with_capacity(raw.tracks.len());
         let mut missing_ids = Vec::new();
 
         for rt in raw.tracks {
+            order.push(rt.id);
             if rt.title.is_some() && rt.media.is_some() {
                 if let Some(t) = convert_track(rt) {
-                    hydrated_tracks.push(t);
+                    by_id.insert(t.id, t);
                 }
             } else {
                 missing_ids.push(rt.id);
@@ -303,12 +300,17 @@ impl SoundCloudClient {
                 if let Ok(list) = r.json::<Vec<RawTrack>>().await {
                     for rt in list {
                         if let Some(t) = convert_track(rt) {
-                            hydrated_tracks.push(t);
+                            by_id.insert(t.id, t);
                         }
                     }
                 }
             }
         }
+
+        let hydrated_tracks: Vec<Track> = order
+            .into_iter()
+            .filter_map(|id| by_id.remove(&id))
+            .collect();
 
         let author = raw
             .user
@@ -357,12 +359,20 @@ impl SoundCloudClient {
         // Normalize m.soundcloud.com to soundcloud.com for /resolve
         target = target.replace("https://m.soundcloud.com/", "https://soundcloud.com/");
 
-        // Follow short on.soundcloud.com redirects if needed
-        if target.contains("on.soundcloud.com/") {
+        // Follow short on.soundcloud.com redirects strictly by parsed hostname
+        let is_short_sc = reqwest::Url::parse(&target)
+            .ok()
+            .and_then(|u| u.host_str().map(|h| h.eq_ignore_ascii_case("on.soundcloud.com")))
+            .unwrap_or(false);
+        if is_short_sc {
             if let Ok(r) = self.http.get(&target).send().await {
-                let final_u = r.url().to_string();
-                if final_u.contains("soundcloud.com") {
-                    target = final_u;
+                let final_url = r.url().clone();
+                let is_sc_host = final_url.host_str().is_some_and(|h| {
+                    let hl = h.to_ascii_lowercase();
+                    hl == "soundcloud.com" || hl.ends_with(".soundcloud.com")
+                });
+                if is_sc_host {
+                    target = final_url.to_string();
                 }
             }
         }
@@ -421,38 +431,6 @@ impl SoundCloudClient {
             .json()
             .await?;
         Ok(data.url)
-    }
-
-    /// Fetches SoundCloud waveform JSON and downsamples it to `target_bars` peaks (0..=100).
-    pub async fn fetch_waveform(&self, waveform_url: &str, target_bars: usize) -> Result<Vec<u8>> {
-        let resp: WaveformResponse = self
-            .http
-            .get(waveform_url)
-            .send()
-            .await?
-            .error_for_status()?
-            .json()
-            .await?;
-        if resp.samples.is_empty() || target_bars == 0 {
-            return Ok(Vec::new());
-        }
-        let max_val = resp.samples.iter().copied().max().unwrap_or(1).max(1) as f32;
-        let step = (resp.samples.len() as f32 / target_bars as f32).max(1.0);
-        let mut out = Vec::with_capacity(target_bars);
-        for i in 0..target_bars {
-            let start = (i as f32 * step) as usize;
-            let end = (((i + 1) as f32 * step) as usize).min(resp.samples.len());
-            if start >= resp.samples.len() {
-                break;
-            }
-            let peak = resp.samples[start..end.max(start + 1)]
-                .iter()
-                .copied()
-                .max()
-                .unwrap_or(0) as f32;
-            out.push(((peak / max_val) * 100.0).round() as u8);
-        }
-        Ok(out)
     }
 
     #[allow(dead_code)]
@@ -592,6 +570,18 @@ impl SoundCloudClient {
         let cid = self.get_client_id().await?;
         let url = format!("{}/users/{}/track_likes/{}", API_V2_BASE, me.id, track_id);
         let req = self.http.put(&url).query(&[("client_id", &cid)]);
+        self.apply_auth(req).await.send().await?.error_for_status()?;
+        Ok(())
+    }
+
+    pub async fn unlike_track(&self, track_id: u64) -> Result<()> {
+        let me = match self.me.read().await.clone() {
+            Some(m) => m,
+            None => self.fetch_me().await?,
+        };
+        let cid = self.get_client_id().await?;
+        let url = format!("{}/users/{}/track_likes/{}", API_V2_BASE, me.id, track_id);
+        let req = self.http.delete(&url).query(&[("client_id", &cid)]);
         self.apply_auth(req).await.send().await?.error_for_status()?;
         Ok(())
     }

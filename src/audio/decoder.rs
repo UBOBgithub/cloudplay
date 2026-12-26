@@ -26,6 +26,11 @@ const HLS_PREFETCH_CONCURRENCY: usize = 4;
 /// Auto-detected CDN throttle state: 0 = unknown, 1 = fast direct GET works, 2 = 16KB ISP throttle active.
 static CDN_THROTTLE_STATE: AtomicU8 = AtomicU8::new(0);
 
+/// Resets cached CDN throttle detection (e.g. after switching proxy or VPN).
+pub fn reset_cdn_throttle_state() {
+    CDN_THROTTLE_STATE.store(0, Ordering::Relaxed);
+}
+
 pub struct DownloadProgress {
     pub downloaded: u64,
     pub complete: bool,
@@ -417,13 +422,55 @@ pub async fn fetch_url_range_chunked(http: &Client, url: &str) -> Result<Vec<u8>
     Ok(out)
 }
 
-/// Streams a single progressive URL directly to disk chunk-by-chunk as 12 KB ranges complete.
+/// Streams a single progressive URL directly to disk.
+/// Tries a single fast GET stream first when ISP throttling is not active, then falls back
+/// to 14 KB parallel Range chunks to stay under per-connection ISP throttling.
 async fn stream_progressive_to_file(
     http: &Client,
     url: &str,
     writer: &mut File,
     shared: &Arc<StreamShared>,
 ) -> Result<()> {
+    let throttle_state = CDN_THROTTLE_STATE.load(Ordering::Relaxed);
+    if throttle_state != 2 {
+        let try_full = tokio::time::timeout(Duration::from_secs(4), async {
+            let resp = http
+                .get(url)
+                .send()
+                .await?
+                .error_for_status()?;
+            let mut stream = resp.bytes_stream();
+            let mut total_written = 0u64;
+            while let Some(chunk_res) = tokio::time::timeout(Duration::from_secs(3), stream.next())
+                .await
+                .map_err(|_| anyhow!("Direct stream stalled"))?
+            {
+                if shared.progress.lock().unwrap().cancelled {
+                    return Ok::<u64, anyhow::Error>(total_written);
+                }
+                let chunk = chunk_res?;
+                writer.write_all(&chunk)?;
+                total_written += chunk.len() as u64;
+                shared.add_bytes(chunk.len() as u64);
+            }
+            writer.flush()?;
+            Ok(total_written)
+        })
+        .await;
+
+        if let Ok(Ok(written)) = try_full {
+            if written > 24_000 {
+                CDN_THROTTLE_STATE.store(1, Ordering::Relaxed);
+            }
+            return Ok(());
+        }
+        // Reset file & progress before falling back to Range chunks
+        let _ = writer.set_len(0);
+        let _ = std::io::Seek::seek(writer, std::io::SeekFrom::Start(0));
+        shared.progress.lock().unwrap().downloaded = 0;
+        CDN_THROTTLE_STATE.store(2, Ordering::Relaxed);
+    }
+
     let first_resp = http
         .get(url)
         .header("Range", format!("bytes=0-{}", RANGE_CHUNK_SIZE - 1))
@@ -473,9 +520,9 @@ async fn stream_progressive_to_file(
         }
         let chunk = chunk_res?;
         writer.write_all(&chunk)?;
-        writer.flush()?;
         shared.add_bytes(chunk.len() as u64);
     }
+    writer.flush()?;
     Ok(())
 }
 
@@ -544,13 +591,17 @@ pub async fn download_urls_to_file(
             shared.mark_complete();
             if !cancelled {
                 if let Some(dest) = final_cache_path {
-                    let tmp = dest.with_extension("cache.tmp");
-                    if std::fs::copy(&part_path, &tmp).is_ok() {
-                        if std::fs::rename(&tmp, &dest).is_err() {
-                            let _ = std::fs::remove_file(&dest);
-                            let _ = std::fs::rename(&tmp, &dest);
+                    let src_copy = part_path.clone();
+                    let _ = tokio::task::spawn_blocking(move || {
+                        let tmp = dest.with_extension("cache.tmp");
+                        if std::fs::copy(&src_copy, &tmp).is_ok() {
+                            if std::fs::rename(&tmp, &dest).is_err() {
+                                let _ = std::fs::remove_file(&dest);
+                                let _ = std::fs::rename(&tmp, &dest);
+                            }
                         }
-                    }
+                    })
+                    .await;
                 }
             }
         }
@@ -669,7 +720,7 @@ pub fn decode_media_source(
                 decoder.reset();
                 continue;
             }
-            Err(_) => break,
+            Err(e) => return Err(anyhow!("Audio demux error: {}", e)),
         };
 
         if packet.track_id() != track_id {
@@ -679,7 +730,11 @@ pub fn decode_media_source(
         let decoded = match decoder.decode(&packet) {
             Ok(d) => d,
             Err(SymphoniaError::DecodeError(_)) => continue,
-            Err(_) => break,
+            Err(SymphoniaError::ResetRequired) => {
+                decoder.reset();
+                continue;
+            }
+            Err(e) => return Err(anyhow!("Audio decode error: {}", e)),
         };
 
         let spec = *decoded.spec();
